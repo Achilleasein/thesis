@@ -1,11 +1,15 @@
 # Normalise line endings: text files use LF in the repo regardless of OS.
 * text=auto eol=lf
-
 # Windows batch files, if ever added, must keep CRLF.
 *.bat text eol=crlf
 *.cmd text eol=crlf
-
 # Treat binary assets as binary (no EOL conversion, no diff noise).
 *.mp3 binary
 *.png binary
 *.pdf binary
+
+# The 22-track evaluation set (~149 MB) lives in Git LFS: git stores small
+# pointer files and the audio goes to GitHub's LFS storage. The two bundled
+# samples above stay in plain git, because CI tests and the PyInstaller builds
+# read them, and actions/checkout does not fetch LFS files by default.
+music_files/eval/*.mp3 filter=lfs diff=lfs merge=lfs -text
