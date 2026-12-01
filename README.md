@@ -11,6 +11,7 @@ The pipeline runs once per input file:
 | Stage | Module | What it does |
 | --- | --- | --- |
 | decode | `filterbank_module.read_audio` | soundfile, falling back to audioread; downmixed to mono |
+| decimate | `rhythm_detection.decimate_for_analysis` | integer factor down to ≥ 11 025 Hz (44.1 → 11.025 kHz); the top band ends at 5 kHz |
 | filterbank | `filterbank_module.bandpass_filter` | six Butterworth bands (1–200 … 3200–5000 Hz), one at a time |
 | envelope | `envelope_module.get_envelope` | full-wave rectify, then smooth with a decaying half-Hann window |
 | decimate | `beat_tracking_module.downsample_envelope` | envelope to 1 kHz (tempo) and 200 Hz (beats); nothing is left above ~10 Hz |
@@ -47,26 +48,36 @@ Latin, reggae, blues, hip-hop, orchestral and ambient. Run:
 
 ```sh
 cd code/python_implementation
-python evaluate.py            # default pipeline
-python evaluate.py --matlab   # the strict MATLAB reference
+python evaluate.py                       # default pipeline
+python evaluate.py --detector matlab     # the strict MATLAB reference
+python evaluate.py --detector librosa    # needs: pip install -e ".[benchmark]"
 ```
 
 Accuracy1 counts estimates within 4% of the published tempo. Accuracy2 also
 accepts 2x, 3x, 1/2 and 1/3 (metrical-level errors), as in MIREX.
 
-| Detector | Accuracy1 | Accuracy2 |
-| --- | --- | --- |
-| Strict MATLAB reference (`--matlab`) | 27% | 41% |
-| 3-impulse comb, 60–179 BPM, 1 BPM grid (previous default) | 59% | 95% |
-| Resonators, 60–240 BPM, 0.1 BPM grid (current default) | **68%** | **95%** |
+| Detector | Accuracy1 | Accuracy2 | Tempo error (mean / median) |
+| --- | --- | --- | --- |
+| Strict MATLAB reference (`--matlab`) | 27% | 41% | 0.77% / 0.19% |
+| 3-impulse comb, 60–179 BPM, 1 BPM grid (previous default) | 59% | 95% | — |
+| Resonators, 60–240 BPM, 0.1 BPM grid (current default) | **68%** | **95%** | **0.14% / 0.00%** |
+| librosa 1.0.1 `beat_track`, defaults (for comparison) | 68% | 91% | 1.13% / 0.94% |
+
+Tempo error is measured on the tracks that pass Accuracy2, at the matched
+metrical level, so it measures precision separately from the choice of level.
+librosa makes the opposite level error to ours: it doubles the slow tracks
+(e.g. 70 → 143.6), while ours halves the fast ones.
+
+**Beat positions** are scored with the standard F-measure (±70 ms, first 5 s
+ignored) for every track that has a hand-tapped annotation in
+`music_files/eval/beats/`. None are there yet; `music_files/eval/beats/README.md`
+explains how to tap one in Audacity.
 
 Six of the seven remaining Accuracy1 misses are at half the published tempo
 (e.g. 85 for 170, 100 for 200). That is a choice of metrical level, and the
 source's own convention is not always the quarter note. Neither a perceptual
 tempo prior nor a rule comparing the score at double tempo separated those
-misses from correct answers on this set, so neither was added. On correctly
-detected tracks the tempo is within 0.14% on average (median 0.00%).
-
+misses from correct answers on this set, so neither was added. 
 
 ## Running the app
 
@@ -150,9 +161,13 @@ silently shift any positional match. `rhythm_detection.format_tempo_line` is the
 single definition of the tempo format, and a test asserts the GUI's regex parses
 what it produces.
 
-Expect roughly 6.5 s and ~1.1 GB of peak memory for 6.5 minutes of audio at
-44.1 kHz. The filterbank and envelope run at the file's own rate. The tempo and
-beat stages run on the decimated envelopes.
+Expect roughly 3.2 s and ~0.87 GB of peak memory for 6.5 minutes of audio at
+44.1 kHz, plots included. The audio is decimated to ~11 kHz before the
+filterbank. The tempo and beat stages run on the envelopes decimated further,
+to 1 kHz and 200 Hz.
+
+In the GUI, each track's row in the **Detected Tempo** panel also shows its beat
+count, plus a button that opens the Audacity label track.
 
 ### Strict MATLAB reference mode
 
@@ -331,7 +346,5 @@ Known gaps in the current implementation:
 
 - Metrical level: 6 of 22 evaluation tracks come out at half the published
   tempo. A tempo prior was tried and made things worse; see "Evaluation".
-- No beat annotations: beat positions are checked by eye, by ear (the Audacity
-  label tracks) and by interval regularity, not against ground truth.
-- The filterbank still runs at the file's sample rate. Resampling to ~11 kHz
-  first would keep every band and cut memory roughly 4x.
+- Beat positions need hand-tapped annotations before their accuracy can be
+  reported (see `music_files/eval/beats/README.md`).

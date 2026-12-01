@@ -13,6 +13,7 @@ import sys
 from dataclasses import dataclass
 
 import numpy as np
+from scipy.signal import resample_poly
 
 import app_paths
 from beat_tracking_module import (ENVELOPE_RATE, combine_band_onsets, downsample_envelope,
@@ -64,6 +65,16 @@ def format_tempo_line(filename: str, bpm: float) -> str:
     spaces is still captured whole.
     """
     return f"TEMPO: {bpm:.2f} BPM {filename}"
+
+
+def format_beats_line(count: int, labels_path: str) -> str:
+    """Build the BEATS: line the GUI parses; see GUI_functionality.BEATS_LINE_RE.
+
+    It is always printed straight after the same track's TEMPO: line, and a
+    track that fails before its tempo prints neither. So the GUI can safely
+    attach it to the latest tempo row.
+    """
+    return f"BEATS: {count} {labels_path}"
 
 
 DEFAULT_TRACKS_FLAG = "--default-tracks"
@@ -129,6 +140,23 @@ TEMPO_RANGE = np.round(np.arange(600, 2400) / 10.0, 1)
 # resonators need would cost ~5 MB per band; at 1 kHz they cost 128 kB.
 TEMPO_RATE = 1000
 MAX_RESONATOR_LAG_S = 16.0
+# The top band ends at 5 kHz, so the filterbank needs a sample rate a little
+# above 10 kHz and nothing more. Decimating by the largest integer factor that
+# stays at or above this rate (44.1 kHz -> 11.025 kHz, 48 kHz -> 12 kHz) cuts
+# the filterbank and envelope work, and their memory, by that factor.
+MIN_ANALYSIS_RATE = 11025
+
+
+def decimate_for_analysis(signal: np.ndarray, fs: int, min_rate: int = MIN_ANALYSIS_RATE) -> tuple[np.ndarray, int]:
+    """Decimate by the largest integer factor that keeps the rate at or above ``min_rate``.
+
+    resample_poly applies a linear-phase anti-aliasing filter and compensates
+    its delay, so the decimated signal is not shifted in time.
+    """
+    factor = max(1, int(fs // min_rate))
+    if factor == 1:
+        return np.asarray(signal, dtype=float), int(fs)
+    return resample_poly(np.asarray(signal, dtype=float), 1, factor), int(fs) // factor
 
 
 @dataclass
@@ -153,6 +181,10 @@ def analyse_signal(signal: np.ndarray, fs: int, tempo_range: np.ndarray = TEMPO_
     the next stage has used it. The 200 Hz onsets kept for the beat tracker are
     about 200 kB per band.
     """
+    original_fs = fs
+    signal, fs = decimate_for_analysis(signal, fs)
+    if fs != original_fs:
+        logger.info("Decimated %d Hz -> %d Hz for the filterbank", original_fs, fs)
     bands = get_scheirer_bands(fs)
     logger.info("Bands: %s", ", ".join(f"{lo:g}-{hi:g} Hz" for (lo, hi) in bands))
 
@@ -230,7 +262,7 @@ def _analyse_file_default(filename, signal, fs, results_dir) -> None:
         beat_times=result.beat_times,
         results_dir=results_dir,
     )
-    print(f"BEATS: {result.beat_times.size} {os.path.abspath(labels_path)}")
+    print(format_beats_line(result.beat_times.size, os.path.abspath(labels_path)))
 
 
 def _analyse_file_matlab(filename, signal, fs, results_dir) -> None:
