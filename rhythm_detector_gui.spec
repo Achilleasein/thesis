@@ -41,9 +41,9 @@ datas += [(f'music_files/{_name}', 'music_files')
 
 # plot_handler is imported inside rhythm_detection.main() to keep matplotlib out
 # of the import path of anything that only needs the analysis helpers; naming it
-# here means the bytecode scan cannot miss it. ImageTk is the Pillow/Tk bridge
-# the results gallery renders through.
-hiddenimports += ['plot_handler', 'PIL.ImageTk']
+# here means the bytecode scan cannot miss it. plot_view and the TkAgg backend
+# draw the live plots in the results tabs and are also imported on first use.
+hiddenimports += ['plot_handler', 'plot_view', 'matplotlib.backends.backend_tkagg']
 
 a = Analysis(
     ['code/python_implementation/GUI/rhythm_detector_gui.py'],

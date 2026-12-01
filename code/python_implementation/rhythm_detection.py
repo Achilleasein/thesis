@@ -24,6 +24,8 @@ from diff_rect_module import diff_rect
 from envelope_module import get_envelope
 from filterbank_module import read_audio, bandpass_filter
 import matlab_reference_module as matlab_reference
+from meter_module import MeterEstimate, estimate_meter
+from plot_data import safe_basename, write_plot_data
 
 # Configure logging
 logging.basicConfig(
@@ -75,6 +77,19 @@ def format_beats_line(count: int, labels_path: str) -> str:
     attach it to the latest tempo row.
     """
     return f"BEATS: {count} {labels_path}"
+
+
+def format_meter_line(beats_per_bar: int, signature: str, confidence: float) -> str:
+    """Build the METER: line the GUI parses; see GUI_functionality.METER_LINE_RE.
+
+    Printed after the same track's BEATS: line, when there is an estimate.
+    """
+    return f"METER: {beats_per_bar} {signature} {confidence:.2f}"
+
+
+def format_plotdata_line(path: str) -> str:
+    """Build the PLOTDATA: line announcing a plot_data .npz file to the GUI."""
+    return f"PLOTDATA: {path}"
 
 
 DEFAULT_TRACKS_FLAG = "--default-tracks"
@@ -130,6 +145,9 @@ def resolve_input_files(argv: list[str]) -> tuple[list[str], int]:
 
 
 MATLAB_FLAG = "--matlab"
+# Given by the GUI, which draws the plots itself from the PLOTDATA: files:
+# skips rendering the PNGs, about a second per track.
+NO_PNG_FLAG = "--no-png"
 
 # Tempo search grid of the default pipeline: 60-240 BPM as in the paper and in
 # timecomb.m, in 0.1 BPM steps (the scoring uses fractional lags, so a fine grid
@@ -170,6 +188,8 @@ class Analysis:
     onset: np.ndarray | None  # combined onset strength at ENVELOPE_RATE
     beat_times: np.ndarray
     tempo: float  # the reported tempo
+    band_onsets: list[np.ndarray | None] | None = None  # per band, at ENVELOPE_RATE
+    meter: MeterEstimate | None = None
 
 
 def analyse_signal(signal: np.ndarray, fs: int, tempo_range: np.ndarray = TEMPO_RANGE) -> Analysis:
@@ -212,92 +232,116 @@ def analyse_signal(signal: np.ndarray, fs: int, tempo_range: np.ndarray = TEMPO_
     total = combine_band_energies(per_band_energies)
     comb_tempo = find_fundamental_tempo(tempo_range, total)
 
-    onset, beat_times = None, np.empty(0)
+    onset, beat_times, meter = None, np.empty(0), None
     try:
         onset = combine_band_onsets(per_band_onsets)
         beat_times = track_beats(onset, ENVELOPE_RATE, comb_tempo)
+        meter = estimate_meter(per_band_onsets, ENVELOPE_RATE, beat_times, comb_tempo)
     except Exception:
         logger.exception("Beat tracking failed")
+    if meter is not None:
+        logger.info("Meter: %d beats per bar (%s), confidence %.2f; F per candidate: %s",
+                    meter.beats_per_bar, meter.signature, meter.confidence,
+                    ", ".join(f"{n}={f:.2f}" for n, f in meter.scores.items()))
 
     return Analysis(bands=bands, tempo_range=tempo_range, per_band_energies=per_band_energies,
                     total_energies=total, comb_tempo=comb_tempo, onset=onset,
-                    beat_times=beat_times, tempo=comb_tempo)
+                    beat_times=beat_times, tempo=comb_tempo, band_onsets=per_band_onsets,
+                    meter=meter)
 
 
-def _analyse_file_default(filename, signal, fs, results_dir) -> None:
-    # Imported here rather than at module scope so that importing this module
-    # (e.g. from the tests) does not pull in matplotlib.
-    # pylint: disable-next=import-outside-toplevel
-    from plot_handler import beat_labels_path, save_beat_plot, save_plots
+def _meter_text(meter: MeterEstimate | None) -> str:
+    if meter is None:
+        return ""
+    return f"{meter.signature} ({meter.beats_per_bar} beats per bar, confidence {meter.confidence:.2f})"
 
+
+def _analyse_file_default(filename, signal, fs, results_dir, pngs=True) -> None:
     result = analyse_signal(signal, fs)
-    t = np.arange(len(signal)) / fs
-    save_plots(
-        input_filename=filename,
-        time_axis=t,
-        original_signal=signal,
-        bands=result.bands,
-        tempo_range=result.tempo_range,
-        per_band_energies=result.per_band_energies,
-        results_dir=results_dir,
-        combined=(result.total_energies, result.tempo,
-                  "Combined Tempo Energies Across All Bands (per-band standardised)"),
-    )
-    # Machine-readable result line on stdout, alongside the SAVED: lines that
-    # plot_handler prints. The GUI parses these to show the tempo, so the path
-    # is included: a file that fails earlier prints nothing at all, which would
-    # silently shift a positional match.
+    meter = result.meter
+    if pngs:
+        # Imported here rather than at module scope so that importing this
+        # module (e.g. from the tests, or the GUI's worker) does not pull in
+        # matplotlib.
+        # pylint: disable-next=import-outside-toplevel
+        from plot_handler import save_beat_plot, save_plots
+        t = np.arange(len(signal)) / fs
+        save_plots(
+            input_filename=filename,
+            time_axis=t,
+            original_signal=signal,
+            bands=result.bands,
+            tempo_range=result.tempo_range,
+            per_band_energies=result.per_band_energies,
+            results_dir=results_dir,
+            combined=(result.total_energies, result.tempo,
+                      "Combined Tempo Energies Across All Bands (per-band standardised)"),
+        )
+        if result.onset is not None:
+            save_beat_plot(input_filename=filename, time_axis=t, original_signal=signal,
+                           onset=result.onset, onset_rate=ENVELOPE_RATE,
+                           beat_times=result.beat_times, results_dir=results_dir)
+    data_path = write_plot_data(
+        results_dir, filename, method="scheirer", signal=signal, fs=fs, bands=result.bands,
+        tempo_range=result.tempo_range, per_band_energies=result.per_band_energies,
+        total_energies=result.total_energies, total_label="Combined score (sigma)",
+        tempo=result.tempo, onset=result.onset, onset_rate=ENVELOPE_RATE,
+        beat_times=result.beat_times, downbeats=None if meter is None else meter.downbeats,
+        meter_text=_meter_text(meter))
+
+    # Machine-readable result lines on stdout, which the GUI parses. Each
+    # carries the file's path: a file that fails earlier prints nothing at all,
+    # which would silently shift a positional match.
     logger.info("Fundamental Tempo: %.2f BPM", result.tempo)
     print(format_tempo_line(filename, result.tempo))
-
-    if result.onset is None:
-        return
-    labels_path = write_beat_labels(beat_labels_path(results_dir, filename), result.beat_times)
-    save_beat_plot(
-        input_filename=filename,
-        time_axis=t,
-        original_signal=signal,
-        onset=result.onset,
-        onset_rate=ENVELOPE_RATE,
-        beat_times=result.beat_times,
-        results_dir=results_dir,
-    )
-    print(format_beats_line(result.beat_times.size, os.path.abspath(labels_path)))
+    if result.onset is not None:
+        labels_path = write_beat_labels(beat_labels_path(results_dir, filename), result.beat_times)
+        print(format_beats_line(result.beat_times.size, os.path.abspath(labels_path)))
+    if meter is not None:
+        print(format_meter_line(meter.beats_per_bar, meter.signature, meter.confidence))
+    print(format_plotdata_line(os.path.abspath(data_path)))
 
 
-def _analyse_file_matlab(filename, signal, fs, results_dir) -> None:
+def beat_labels_path(results_dir: str, input_filename: str) -> str:
+    """Where the Audacity label track for ``input_filename`` is written."""
+    return os.path.join(results_dir, f"{safe_basename(input_filename)}_beats.txt")
+
+
+def _analyse_file_matlab(filename, signal, fs, results_dir, pngs=True) -> None:
     """Tempo exactly as code/matlab_reference_codes/control.m computes it.
 
     There are no beat positions in this mode: control.m finds the first beat
     with phasealign.m, which is not in the repository, so there is nothing to
     port.
     """
-    # pylint: disable-next=import-outside-toplevel
-    from plot_handler import save_plots
-
     bpm, coarse_bpms, coarse = matlab_reference.detect_tempo(signal, fs)
     excerpt, rate = matlab_reference.excerpt(signal, fs)
-    save_plots(
-        input_filename=filename,
-        time_axis=np.arange(excerpt.size) / rate,
-        original_signal=excerpt,
-        bands=list(zip(matlab_reference.BANDLIMITS,
-                       (*matlab_reference.BANDLIMITS[1:], matlab_reference.MAXFREQ))),
-        tempo_range=coarse_bpms,
-        per_band_energies=list(coarse.T),
-        # A subfolder, so the default pipeline's plots of the same track survive.
-        results_dir=os.path.join(results_dir, "matlab"),
-        combined=(coarse.sum(axis=1), bpm, "MATLAB timecomb.m, raw band sum (2 BPM pass shown)"),
-    )
+    bands = list(zip(matlab_reference.BANDLIMITS, (*matlab_reference.BANDLIMITS[1:], matlab_reference.MAXFREQ)))
+    total_title = "MATLAB timecomb.m, raw band sum (2 BPM pass shown)"
+    # A subfolder, so the default pipeline's results for the same track survive.
+    out_dir = os.path.join(results_dir, "matlab")
+    if pngs:
+        # pylint: disable-next=import-outside-toplevel
+        from plot_handler import save_plots
+        save_plots(input_filename=filename, time_axis=np.arange(excerpt.size) / rate,
+                   original_signal=excerpt, bands=bands, tempo_range=coarse_bpms,
+                   per_band_energies=list(coarse.T), results_dir=out_dir,
+                   combined=(coarse.sum(axis=1), bpm, total_title))
+    data_path = write_plot_data(
+        out_dir, filename, method="matlab", signal=excerpt, fs=rate, bands=bands,
+        tempo_range=coarse_bpms, per_band_energies=list(coarse.T),
+        total_energies=coarse.sum(axis=1), total_label="Energy", tempo=bpm)
     logger.info("Fundamental Tempo (MATLAB reference): %.2f BPM", bpm)
     print(format_tempo_line(filename, bpm))
+    print(format_plotdata_line(os.path.abspath(data_path)))
 
 
 def main() -> int:
     """Analyse each input file and write its plots. Returns a process exit code."""
     argv = sys.argv[1:]
     matlab = MATLAB_FLAG in argv
-    file_paths, exit_code = resolve_input_files([a for a in argv if a != MATLAB_FLAG])
+    pngs = NO_PNG_FLAG not in argv
+    file_paths, exit_code = resolve_input_files([a for a in argv if a not in (MATLAB_FLAG, NO_PNG_FLAG)])
     if exit_code:
         return exit_code
     if matlab:
@@ -316,9 +360,9 @@ def main() -> int:
             continue
         try:
             if matlab:
-                _analyse_file_matlab(filename, signal, fs, results_dir)
+                _analyse_file_matlab(filename, signal, fs, results_dir, pngs)
             else:
-                _analyse_file_default(filename, signal, fs, results_dir)
+                _analyse_file_default(filename, signal, fs, results_dir, pngs)
         except Exception:
             logger.exception("Failed to analyse: %s", filename)
 

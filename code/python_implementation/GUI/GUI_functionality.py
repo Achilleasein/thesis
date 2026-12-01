@@ -10,11 +10,8 @@ import re
 import subprocess
 import sys
 import threading
-import time
 import tkinter as tk
-from tkinter import messagebox, scrolledtext, filedialog
-
-from PIL import Image, ImageTk
+from tkinter import messagebox, scrolledtext, filedialog, ttk
 
 # Absolute imports when launched as a package, sibling imports when the GUI/
 # folder is itself the script directory (which is how run.py starts it).
@@ -28,6 +25,11 @@ except ImportError:
 # Must follow code_execution, which is what puts the implementation directory on
 # sys.path -- app_paths lives there, one level up, alongside the worker.
 import app_paths  # pylint: disable=wrong-import-position
+from plot_data import read_plot_data  # pylint: disable=wrong-import-position
+try:
+    from GUI.palette import palette_for
+except ImportError:
+    from palette import palette_for  # type: ignore
 
 # Enqueued once the worker's streams are fully drained, so the UI finalises only
 # after every real output line has been handled.
@@ -35,14 +37,26 @@ _RUN_FINISHED = object()
 
 # The worker's machine-readable stdout lines. Module-level so the wire format can
 # be tested without constructing a controller (which needs a live Tk root):
-# rhythm_detection.format_tempo_line is the producer for TEMPO_LINE_RE, and
-# plot_handler prints the SAVED: lines. The tempo pattern puts the number before
-# the path so a path containing spaces is still captured whole.
-SAVED_LINE_RE = re.compile(r"^\s*SAVED:\s*(?P<path>.+\.(?:png|jpg|jpeg|bmp))\s*$", re.IGNORECASE)
+# rhythm_detection.format_tempo_line is the producer for TEMPO_LINE_RE. The
+# tempo pattern puts the number before the path so a path containing spaces is
+# still captured whole.
 TEMPO_LINE_RE = re.compile(r"^\s*TEMPO:\s*(?P<bpm>[0-9]+(?:\.[0-9]+)?)\s*BPM\s+(?P<path>.+?)\s*$",
                            re.IGNORECASE)
 # rhythm_detection.format_beats_line is the producer.
 BEATS_LINE_RE = re.compile(r"^\s*BEATS:\s*(?P<count>[0-9]+)\s+(?P<path>.+?)\s*$", re.IGNORECASE)
+# rhythm_detection.format_meter_line / format_plotdata_line are the producers.
+METER_LINE_RE = re.compile(r"^\s*METER:\s*(?P<beats>[0-9]+)\s+(?P<signature>.+?)\s+(?P<confidence>[0-9.]+)\s*$",
+                           re.IGNORECASE)
+PLOTDATA_LINE_RE = re.compile(r"^\s*PLOTDATA:\s*(?P<path>.+\.npz)\s*$", re.IGNORECASE)
+# Always passed: the GUI draws the plots itself from the PLOTDATA: files.
+WORKER_OPTIONS = ("--no-png",)
+
+# The analysis methods the GUI can switch between: key -> (button caption, the
+# worker flags that select it). The first entry is the default.
+METHODS = {
+    "scheirer": ("Scheirer 1998 (tempo + beats)", ()),
+    "matlab": ("MATLAB reference (tempo only)", ("--matlab",)),
+}
 
 
 def open_with_system(path: str) -> None:
@@ -60,6 +74,7 @@ class GUIController:
 
     def __init__(self, root: tk.Tk, audio_extensions=(".mp3", ".wav", ".flac", ".ogg", ".m4a")) -> None:
         self.root = root
+        self.colors: dict = {}  # set in build_ui from the window's theme (palette.py)
         self.audio_extensions = audio_extensions
         self.current_dir = os.getcwd()
         self.detection_proc = None  # track spawned process
@@ -69,9 +84,8 @@ class GUIController:
         self.track2_path: str | None = None
         self.track1_var = tk.StringVar(value="Not selected")
         self.track2_var = tk.StringVar(value="Not selected")
-        # Off: the default pipeline. On: the strict port of the MATLAB reference
-        # (rhythm_detection --matlab), which reports tempo only.
-        self.matlab_mode = tk.BooleanVar(value=False)
+        # Which entry of METHODS the next run uses.
+        self.method = tk.StringVar(value=next(iter(METHODS)))
 
         # UI elements and state
         self.controls_frame: tk.Frame | None = None
@@ -82,12 +96,11 @@ class GUIController:
         self._log_queue: "queue.Queue[tuple[str, str]]" = queue.Queue()
         self._log_after_id: str | None = None
 
-        # Results (images) area
-        self.results_frame: tk.Frame | None = None
-        self._image_refs: list[ImageTk.PhotoImage] = []
-        self._run_start_time: float | None = None
-        self._workdir: str | None = None
-        self._last_image_paths: list[str] = []
+        # Results area: one notebook tab of live plots per analysed track
+        self.results_notebook: ttk.Notebook | None = None
+        self._results_placeholder: tk.Label | None = None
+        self._plot_tabs: list = []  # plot_view.TrackPlots, in arrival order
+        self._plot_theme: dict | None = None
 
         # Detected tempo area
         self.tempo_frame: tk.LabelFrame | None = None
@@ -98,8 +111,8 @@ class GUIController:
     def build_ui(self) -> None:
         """Construct every widget: controls bar, track rows, log and results gallery."""
         self.root.title("Rhythm Detector - File Selector")
-        self.root.geometry("1600x1200")
-        self.root.minsize(600, 400)
+        self._fit_to_screen()
+        self.colors = palette_for(self.root)
 
         # Top controls bar
         self.controls_frame = tk.Frame(self.root, padx=10, pady=10)
@@ -125,8 +138,7 @@ class GUIController:
         close_btn = tk.Button(btns_frame, text="Close", command=self.on_close)
         close_btn.pack(side=tk.LEFT)
 
-        tk.Checkbutton(btns_frame, text="Strict MATLAB reference (tempo only)",
-                       variable=self.matlab_mode).pack(side=tk.LEFT, padx=(12, 0))
+        self._build_method_toggle(self.controls_frame)
 
         # Right: compact track selection
         tracks_frame = tk.LabelFrame(self.controls_frame, text="Tracks", padx=6, pady=6)
@@ -138,7 +150,7 @@ class GUIController:
         row1 = tk.Frame(tracks_frame)
         row1.pack(fill=tk.X, pady=2)
         tk.Label(row1, text="Track 1:", font=font_small).pack(side=tk.LEFT)
-        tk.Label(row1, textvariable=self.track1_var, anchor="w", font=font_small, width=60).pack(
+        tk.Label(row1, textvariable=self.track1_var, anchor="w", font=font_small, width=42).pack(
             side=tk.LEFT, fill=tk.X, expand=True, padx=(6, 6)
         )
         tk.Button(row1, text="Choose...", command=self.select_track1).pack(side=tk.RIGHT)
@@ -147,7 +159,7 @@ class GUIController:
         row2 = tk.Frame(tracks_frame)
         row2.pack(fill=tk.X, pady=2)
         tk.Label(row2, text="Track 2:", font=font_small).pack(side=tk.LEFT)
-        tk.Label(row2, textvariable=self.track2_var, anchor="w", font=font_small, width=60).pack(
+        tk.Label(row2, textvariable=self.track2_var, anchor="w", font=font_small, width=42).pack(
             side=tk.LEFT, fill=tk.X, expand=True, padx=(6, 6)
         )
         tk.Button(row2, text="Choose...", command=self.select_track2).pack(side=tk.RIGHT)
@@ -159,39 +171,27 @@ class GUIController:
         self._clear_tempo_results()
 
         # Embedded Execution Log
-        log_frame = tk.LabelFrame(self.root, text="Execution Log", padx=10, pady=10)
-        log_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=(0, 10))
-        self.log_text = scrolledtext.ScrolledText(log_frame, wrap=tk.WORD)
+        # Log and results share the remaining height in a split the user can
+        # drag; the plots get most of it by default.
+        split = ttk.PanedWindow(self.root, orient=tk.VERTICAL)
+        split.pack(fill=tk.BOTH, expand=True, padx=10, pady=(0, 6))
+        log_frame = tk.LabelFrame(split, text="Execution Log", padx=8, pady=6)
+        split.add(log_frame, weight=1)
+        self.log_text = scrolledtext.ScrolledText(log_frame, wrap=tk.WORD, height=6)
         self.log_text.pack(fill=tk.BOTH, expand=True)
-        self.log_text.tag_configure("stdout", foreground="#154360")
-        self.log_text.tag_configure("stderr", foreground="#7D1E1E")
-        self.log_text.tag_configure("status", foreground="#555555")
+        self.log_text.tag_configure("stdout", foreground=self.colors["accent"])
+        self.log_text.tag_configure("stderr", foreground=self.colors["error"])
+        self.log_text.tag_configure("status", foreground=self.colors["muted"])
 
-        # Results (images) gallery below the log
-        results_outer = tk.LabelFrame(self.root, text="Results", padx=10, pady=10)
-        results_outer.pack(fill=tk.BOTH, expand=True, padx=10, pady=(0, 10))
-
-        # Results actions (Save All)
+        # Results: live plots, one tab per track
+        results_outer = tk.LabelFrame(split, text="Results", padx=8, pady=6)
+        split.add(results_outer, weight=4)
         results_actions = tk.Frame(results_outer)
-        results_actions.pack(fill=tk.X, side=tk.TOP, pady=(0, 8))
+        results_actions.pack(fill=tk.X, side=tk.TOP, pady=(0, 4))
         tk.Button(results_actions, text="Save All as PNG…", command=self._save_all_images_png).pack(side=tk.RIGHT)
-
-        # Scrollable frame for images
-        canvas = tk.Canvas(results_outer)
-        vsb = tk.Scrollbar(results_outer, orient="vertical", command=canvas.yview)
-        hsb = tk.Scrollbar(results_outer, orient="horizontal", command=canvas.xview)
-        self.results_frame = tk.Frame(canvas)
-
-        self.results_frame.bind(
-            "<Configure>",
-            lambda e: canvas.configure(scrollregion=canvas.bbox("all"))
-        )
-        canvas.create_window((0, 0), window=self.results_frame, anchor="nw")
-        canvas.configure(yscrollcommand=vsb.set, xscrollcommand=hsb.set)
-
-        canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        vsb.pack(side=tk.RIGHT, fill=tk.Y)
-        hsb.pack(side=tk.BOTTOM, fill=tk.X)
+        self.results_notebook = ttk.Notebook(results_outer)
+        self.results_notebook.pack(fill=tk.BOTH, expand=True)
+        self._clear_results()
 
         # Status bar
         self.status_var = tk.StringVar(value="Ready.")
@@ -200,6 +200,17 @@ class GUIController:
 
         # Close protocol
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
+
+    def _fit_to_screen(self) -> None:
+        """Open at up to 1600x1200, but never larger than the screen.
+
+        The fixed 1600x1200 cut the bottom off on a 1169-point-high laptop
+        screen; leave room for the menu bar, the Dock and the title bar.
+        """
+        width = min(1600, self.root.winfo_screenwidth() - 60)
+        height = min(1200, self.root.winfo_screenheight() - 140)
+        self.root.geometry(f"{width}x{height}+{max(0, (self.root.winfo_screenwidth() - width) // 2)}+30")
+        self.root.minsize(min(900, width), min(600, height))
 
     def start(self) -> None:
         self.build_ui()
@@ -232,7 +243,8 @@ class GUIController:
                 self._append_log(text, tag)
                 self._maybe_show_tempo(text)
                 self._maybe_show_beats(text)
-                self._maybe_show_saved_image(text)
+                self._maybe_show_meter(text)
+                self._maybe_show_plot(text)
         except queue.Empty:
             pass
         finally:
@@ -253,27 +265,57 @@ class GUIController:
     def _maybe_show_beats(self, line: str) -> None:
         """Add the beat count, and a button for the label track, to the latest tempo row."""
         match = BEATS_LINE_RE.match(line)
-        if match is None or self.tempo_frame is None or not self._tempo_results:
-            return
-        rows = [w for w in self.tempo_frame.winfo_children() if isinstance(w, tk.Frame)]
-        if not rows:
+        row = self._latest_tempo_row() if match else None
+        if row is None:
             return
         labels_path = match.group("path").strip()
-        tk.Label(rows[-1], text=f"{match.group('count')} beats", anchor="e",
-                 fg="#555555").pack(side=tk.RIGHT, padx=(0, 12))
+        tk.Label(row, text=f"{match.group('count')} beats", anchor="e",
+                 fg=self.colors["muted"]).pack(side=tk.RIGHT, padx=(0, 12))
         if os.path.isfile(labels_path):
-            tk.Button(rows[-1], text="Open beats (Audacity labels)",
+            tk.Button(row, text="Open beats (Audacity labels)",
                       command=lambda: open_with_system(labels_path)).pack(side=tk.RIGHT, padx=(0, 8))
 
-    def _maybe_show_saved_image(self, line: str) -> None:
-        """Render a plot as soon as the worker announces it with a SAVED: line."""
-        match = SAVED_LINE_RE.match(line)
-        if match is None:
+    def _latest_tempo_row(self):
+        if self.tempo_frame is None or not self._tempo_results:
+            return None
+        rows = [w for w in self.tempo_frame.winfo_children() if isinstance(w, tk.Frame)]
+        return rows[-1] if rows else None
+
+    def _maybe_show_meter(self, line: str) -> None:
+        """Add the estimated time signature to the latest tempo row."""
+        match = METER_LINE_RE.match(line)
+        row = self._latest_tempo_row() if match else None
+        if row is None:
+            return
+        confidence = float(match.group("confidence"))
+        text = f"{match.group('signature')} ({match.group('beats')} beats per bar)"
+        if confidence < 0.3:
+            text += ", unclear"
+        tk.Label(row, text=text, anchor="e", fg=self.colors["muted"]).pack(side=tk.RIGHT, padx=(0, 12))
+
+    def _maybe_show_plot(self, line: str) -> None:
+        """Draw a track's plots in a new results tab once the worker announces its data."""
+        match = PLOTDATA_LINE_RE.match(line)
+        if match is None or self.results_notebook is None:
             return
         path = match.group("path").strip()
-        if path in self._last_image_paths or not os.path.isfile(path):
-            return
-        self._append_image_card(path)
+        try:
+            data = read_plot_data(path)
+            # Imported on first use: matplotlib adds about half a second to start-up.
+            try:
+                from GUI.plot_view import TrackPlots, theme_from  # pylint: disable=import-outside-toplevel
+            except ImportError:
+                from plot_view import TrackPlots, theme_from  # type: ignore  # pylint: disable=import-outside-toplevel
+            if self._plot_theme is None:
+                self._plot_theme = theme_from(self.root)
+            if self._results_placeholder is not None:
+                self._results_placeholder.destroy()
+                self._results_placeholder = None
+            tab = TrackPlots(self.results_notebook, data, self._plot_theme)
+            self._plot_tabs.append(tab)
+            self.results_notebook.add(tab, text=data["title"])
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            self._append_log(f"[could not draw plots from {path}: {exc}]\n", "stderr")
 
     def _start_log_pump_if_needed(self) -> None:
         if self._log_after_id is None and self.root.winfo_exists():
@@ -308,15 +350,32 @@ class GUIController:
                 # Queued rather than scheduled directly, so it is handled after
                 # every real line ahead of it in the same FIFO.
                 self._log_queue.put((_RUN_FINISHED, "status"))
-                # After completion, collect and show images created during this run
-                if self._run_start_time is not None:
-                    images = self._collect_result_images(self._run_start_time)
-                    self.root.after(0, lambda: self._display_images(images))
             except Exception as e:
                 self._enqueue_log(f"\n[process wait error: {e}]\n", "stderr")
 
         threading.Thread(target=wait_and_mark, daemon=True).start()
         self._start_log_pump_if_needed()
+
+    # -----------------------
+    # Method
+    # -----------------------
+    def _build_method_toggle(self, parent: tk.Widget) -> None:
+        """Radio buttons drawn as a pair of toggle buttons, so the active
+        methodology is visible at a glance and one click swaps it."""
+        method_frame = tk.LabelFrame(parent, text="Method", padx=6, pady=4)
+        method_frame.pack(side=tk.LEFT, padx=(16, 0))
+        for key, (caption, _) in METHODS.items():
+            tk.Radiobutton(method_frame, text=caption, value=key, variable=self.method,
+                           indicatoron=False, padx=10, pady=4,
+                           command=self._method_changed).pack(side=tk.LEFT, padx=2)
+
+    def _method_caption(self) -> str:
+        return METHODS[self.method.get()][0]
+
+    def _method_changed(self) -> None:
+        """Report the switch; it applies from the next run."""
+        if self.status_var:
+            self.status_var.set(f"Method: {self._method_caption()}. Press Run Detection to analyse with it.")
 
     # -----------------------
     # Track selection
@@ -397,22 +456,16 @@ class GUIController:
                 self._append_log("Process started...\n", "status")
             self._clear_results()
             self._clear_tempo_results()
+            if self.tempo_frame is not None:
+                self.tempo_frame.configure(text=f"Detected Tempo - {self._method_caption()}")
 
-            # Record start time and the directory the worker writes plots into.
-            # Asking app_paths rather than assuming a path next to this file is
-            # what keeps the post-run image sweep working in a frozen build,
-            # where the plots land in the user's home directory instead.
-            self._run_start_time = time.time()
-            self._workdir = str(app_paths.results_dir())
-
-            # Launch process
-            proc = run_rhythm_detection(tracks, ["--matlab"] if self.matlab_mode.get() else [])
+            proc = run_rhythm_detection(tracks, [*WORKER_OPTIONS, *METHODS[self.method.get()][1]])
             self.detection_proc = proc
 
             # Hook up streaming
             self._start_stream_readers(proc)
             if self.status_var:
-                self.status_var.set("Started rhythm_detection.py...")
+                self.status_var.set(f"Running: {self._method_caption()}...")
         except Exception as e:
             messagebox.showerror("Execution Error", f"Failed to start detection:\n{e}")
 
@@ -469,7 +522,7 @@ class GUIController:
             self.tempo_frame,
             text="Press Default Execution for the sample tracks, "
                  "or choose your own and press Run Detection.",
-            anchor="w", fg="#555555",
+            anchor="w", fg=self.colors["muted"],
         )
         self._tempo_placeholder.pack(fill=tk.X)
 
@@ -506,177 +559,53 @@ class GUIController:
         self._tempo_placeholder = tk.Label(
             self.tempo_frame,
             text="No tempo detected. See the execution log for details.",
-            anchor="w", fg="#7D1E1E",
+            anchor="w", fg=self.colors["error"],
         )
         self._tempo_placeholder.pack(fill=tk.X)
 
     # -----------------------
-    # Images (Results)
+    # Results (live plots)
     # -----------------------
     def _clear_results(self) -> None:
-        if self.results_frame is None:
+        if self.results_notebook is None:
             return
-        for child in list(self.results_frame.children.values()):
-            child.destroy()
-        self._image_refs.clear()
-        self._last_image_paths = []
-
-    def _collect_result_images(self, since_time: float) -> list[str]:
-        if not self._workdir:
-            return []
-        exts = {".png", ".jpg", ".jpeg", ".bmp"}
-        found: dict[str, float] = {}
-
-        # One walk of the working directory: os.walk already recurses into the
-        # 'results' subfolder, so adding it as a second root would report every
-        # image twice.
-        try:
-            for dirpath, dirnames, filenames in os.walk(self._workdir):
-                dirnames[:] = [d for d in dirnames if d != "__pycache__"]
-                for name in filenames:
-                    if os.path.splitext(name)[1].lower() not in exts:
-                        continue
-                    full = os.path.abspath(os.path.join(dirpath, name))
-                    try:
-                        mtime = os.path.getmtime(full)
-                    except OSError:
-                        continue
-                    if mtime >= since_time - 1.0:  # small slack
-                        found[full] = mtime
-        except Exception:
-            pass
-
-        return sorted(found, key=found.__getitem__)
-
-    @staticmethod
-    def _load_opaque(path: str) -> Image.Image:
-        """Open an image, flattening any transparency onto a white background."""
-        img = Image.open(path)
-        if img.mode in ("RGBA", "LA"):
-            bg = Image.new("RGBA", img.size, (255, 255, 255, 255))
-            bg.paste(img, (0, 0), img)
-            return bg.convert("RGB")
-        if img.mode not in ("RGB", "L"):
-            return img.convert("RGB")
-        return img
-
-    def _append_image_card(self, path: str) -> None:
-        """
-        Append a single image card to the results area (used for live 'SAVED:' lines).
-        """
-        if self.results_frame is None:
-            return
-        try:
-            img = self._load_opaque(path)
-
-            max_width = 1500
-            if img.width > max_width:
-                scale = max_width / float(img.width)
-                img = img.resize((int(img.width * scale), int(img.height * scale)),
-                                 Image.Resampling.LANCZOS)
-
-            photo = ImageTk.PhotoImage(img)
-            self._image_refs.append(photo)
-            self._last_image_paths.append(path)
-
-            item = tk.Frame(self.results_frame, padx=4, pady=4, bg="white")
-            item.pack(fill=tk.X, anchor="w")
-
-            top_row = tk.Frame(item, bg="white")
-            top_row.pack(fill=tk.X, pady=(4, 2))
-
-            caption_text = os.path.relpath(path, self._workdir or os.getcwd())
-            tk.Label(top_row, text=caption_text, anchor="w", bg="white").pack(side=tk.LEFT, fill=tk.X, expand=True)
-            tk.Button(top_row, text="Save PNG",
-                      command=lambda p=path: self._save_single_image_png(p)).pack(side=tk.RIGHT)
-
-            lbl = tk.Label(item, image=photo, bg="white")
-            lbl.pack(anchor="w")
-
-        except Exception as e:
-            err = tk.Label(self.results_frame, text=f"Failed to load image: {path} ({e})", fg="#7D1E1E", anchor="w")
-            err.pack(fill=tk.X, pady=4)
-
-    def _display_images(self, image_paths: list[str]) -> None:
-        """
-        Display plot images in the results area with per-image Save buttons.
-        """
-        if self.results_frame is None:
-            return
-
-        # The SAVED: lines usually render everything live; only redraw when the
-        # post-run sweep turned up something those lines did not announce.
-        already = {os.path.abspath(p) for p in self._last_image_paths}
-        if already and all(os.path.abspath(p) in already for p in image_paths):
-            return
-
-        # Replace content with the final set discovered after completion
-        self._clear_results()
-
-        if not image_paths:
-            lbl = tk.Label(self.results_frame, text="No images were produced.", anchor="w")
-            lbl.pack(fill=tk.X, pady=4)
-            return
-
-        self._last_image_paths = list(image_paths)
-        for path in image_paths:
-            self._append_image_card(path)
-
-    # Saving functions
-    @staticmethod
-    def _default_png_name(src_path: str) -> str:
-        base, _ = os.path.splitext(os.path.basename(src_path))
-        return f"{base}.png"
-
-    def _save_single_image_png(self, src_path: str) -> None:
-        """
-        Save a single displayed image to PNG. Prompts for location.
-        """
-        try:
-            # Ask where to save
-            initialfile = self._default_png_name(src_path)
-            target = filedialog.asksaveasfilename(
-                title="Save image as PNG",
-                defaultextension=".png",
-                filetypes=[("PNG image", "*.png")],
-                initialfile=initialfile,
-            )
-            if not target:
-                return
-
-            self._load_opaque(src_path).save(target, format="PNG")
-            messagebox.showinfo("Saved", f"Saved as:\n{target}")
-        except Exception as e:
-            messagebox.showerror("Save Error", f"Failed to save image:\n{e}")
+        for tab in self.results_notebook.tabs():
+            self.results_notebook.forget(tab)
+        for tab in self._plot_tabs:
+            tab.destroy()
+        self._plot_tabs = []
+        if self._results_placeholder is None:
+            self._results_placeholder = tk.Label(self.results_notebook, text="Plots appear here, one tab per track.",
+                                                 fg=self.colors["muted"])
+            self._results_placeholder.place(relx=0.5, rely=0.5, anchor="center")
 
     def _save_all_images_png(self) -> None:
-        """
-        Save all currently displayed images as PNG into a chosen folder.
-        """
-        if not self._last_image_paths:
-            messagebox.showinfo("No Images", "There are no images to save.")
+        """Save every view of every track as a PNG into a chosen folder."""
+        if not self._plot_tabs:
+            messagebox.showinfo("No Plots", "There are no plots to save yet.")
             return
-
-        folder = filedialog.askdirectory(title="Choose folder to save all images as PNG")
+        folder = filedialog.askdirectory(title="Choose folder to save all plots as PNG")
         if not folder:
             return
-
-        saved = 0
-        errors: list[str] = []
-        for src_path in self._last_image_paths:
-            try:
-                target = os.path.join(folder, self._default_png_name(src_path))
-                self._load_opaque(src_path).save(target, format="PNG")
-                saved += 1
-            except Exception as e:
-                errors.append(f"{os.path.basename(src_path)}: {e}")
-
+        try:
+            from GUI.plot_view import VIEWS, has_view, save_view_png  # pylint: disable=import-outside-toplevel
+        except ImportError:
+            from plot_view import VIEWS, has_view, save_view_png  # type: ignore  # pylint: disable=import-outside-toplevel
+        saved, errors = 0, []
+        for tab in self._plot_tabs:
+            stem = os.path.splitext(tab.data["title"])[0]
+            suffix = "_matlab" if tab.data["method"] == "matlab" else ""
+            for view in VIEWS:
+                if not has_view(tab.data, view):
+                    continue
+                try:
+                    save_view_png(tab.data, view, os.path.join(folder, f"{stem}{suffix}_{view.lower()}.png"),
+                                  self._plot_theme)
+                    saved += 1
+                except Exception as exc:  # pylint: disable=broad-exception-caught
+                    errors.append(f"{stem} {view}: {exc}")
         if errors:
-            messagebox.showwarning(
-                "Save Completed with Errors",
-                f"Saved {saved} image(s).\nFailed {len(errors)}:\n"
-                + "\n".join(errors[:10])
-                + ("..." if len(errors) > 10 else "")
-            )
+            messagebox.showwarning("Save Completed with Errors",
+                                   f"Saved {saved} image(s).\nFailed {len(errors)}:\n" + "\n".join(errors[:10]))
         else:
             messagebox.showinfo("Save Completed", f"Saved {saved} image(s) to:\n{folder}")
