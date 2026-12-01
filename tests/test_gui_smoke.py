@@ -213,18 +213,6 @@ def test_gui_modules_import():
     assert not hasattr(rhythm_detector_gui, "root")
 
 
-def test_pillow_resampling_constant_exists():
-    """Guards the Image.Resampling.LANCZOS used when downscaling result images.
-
-    The older top-level Image.LANCZOS alias is deprecated; if a future Pillow
-    reshuffles this again, failing here is far better than failing inside a
-    resize call that only runs when a user has a plot on screen.
-    """
-    from PIL import Image
-
-    assert Image.Resampling.LANCZOS is not None
-
-
 @pytest.mark.parametrize("path", [
     "/music/pathfinder.mp3",
     "/music/with spaces/my track 01.mp3",   # spaces must not truncate the path
@@ -272,29 +260,133 @@ def test_beats_line_round_trips_from_worker_to_gui(path):
     assert GUI_functionality.TEMPO_LINE_RE.match(format_beats_line(484, path)) is None
 
 
-@pytest.mark.parametrize("mode,colour,expected", [
-    ("RGBA", (255, 0, 0, 0), (255, 255, 255)),    # fully transparent -> white
-    ("RGBA", (255, 0, 0, 255), (255, 0, 0)),      # opaque -> unchanged
-    ("P", None, None),                            # palette -> converted to RGB
-])
-def test_load_opaque_flattens_transparency(tmp_path, mode, colour, expected):
-    """_load_opaque must flatten alpha onto white and normalise exotic modes.
-
-    Tested directly because it is a staticmethod: the rest of the image path
-    needs a Tk root, but this part is pure and carries the actual logic.
-    """
-    from PIL import Image
+@pytest.mark.parametrize("method,flags", [("scheirer", ["--no-png"]), ("matlab", ["--no-png", "--matlab"])])
+def test_method_toggle_selects_the_worker_flags(hidden_root, monkeypatch, method, flags):
+    """Each Method button starts the worker with its own flags and labels the result panel."""
+    import tkinter as tk
 
     import GUI_functionality
 
-    path = tmp_path / f"sample_{mode}.png"
-    if colour is None:
-        Image.new("RGB", (4, 4), (0, 128, 0)).convert("P").save(path)
-    else:
-        Image.new(mode, (4, 4), colour).save(path)
+    controller = GUI_functionality.GUIController(hidden_root)
+    controller.build_ui()
 
-    out = GUI_functionality.GUIController._load_opaque(str(path))  # pylint: disable=protected-access
+    radios = []
+    stack = [controller.root]
+    while stack:
+        widget = stack.pop()
+        if isinstance(widget, tk.Radiobutton):
+            radios.append(widget)
+        stack.extend(widget.winfo_children())
+    assert sorted(r.cget("value") for r in radios) == sorted(GUI_functionality.METHODS)
+    assert controller.method.get() == "scheirer"  # the default
 
-    assert out.mode in ("RGB", "L"), f"unexpected mode {out.mode}"
-    if expected is not None:
-        assert out.getpixel((0, 0)) == expected
+    calls = []
+    monkeypatch.setattr(GUI_functionality, "run_rhythm_detection",
+                        lambda tracks, options: calls.append(list(options)))
+    monkeypatch.setattr(controller, "_start_stream_readers", lambda proc: None)
+    next(r for r in radios if r.cget("value") == method).invoke()
+    controller.track1_path = "/music/pathfinder.mp3"
+    controller.run_detection_clicked()
+
+    assert calls == [flags]
+    assert GUI_functionality.METHODS[method][0] in controller.tempo_frame.cget("text")
+
+
+def test_meter_and_plotdata_lines_round_trip():
+    """The METER: and PLOTDATA: lines parse with the GUI's regexes, spaces in paths included."""
+    import GUI_functionality
+    from rhythm_detection import format_meter_line, format_plotdata_line
+
+    match = GUI_functionality.METER_LINE_RE.match(format_meter_line(2, "2/4 or 4/4", 0.9))
+    assert match is not None
+    assert (match.group("beats"), match.group("signature"), match.group("confidence")) == ("2", "2/4 or 4/4", "0.90")
+    path = "/with spaces/my track_plot.npz"
+    assert GUI_functionality.PLOTDATA_LINE_RE.match(format_plotdata_line(path)).group("path") == path
+
+
+def _write_sample_plot_data(directory, method="scheirer"):
+    """A small but complete plot_data file, as the worker would write it."""
+    import numpy as np
+    from plot_data import write_plot_data
+
+    tempos = np.arange(60, 240, 0.5)
+    rate = 200
+    beats = np.arange(1, 59, 0.5) if method == "scheirer" else None
+    return write_plot_data(
+        str(directory), "/music/my track.mp3", method=method, signal=np.sin(np.arange(44100 * 60) / 50.0),
+        fs=44100, bands=[(1, 200), (200, 400), (400, 800), (800, 1600), (1600, 3200), (3200, 5000)],
+        tempo_range=tempos, per_band_energies=[np.exp(-((tempos - 120) / 5) ** 2)] * 6,
+        total_energies=np.exp(-((tempos - 120) / 5) ** 2), total_label="score", tempo=120.0,
+        onset=None if beats is None else np.abs(np.sin(np.arange(60 * rate) / 10.0)),
+        onset_rate=rate, beat_times=beats, downbeats=None if beats is None else beats[::4],
+        meter_text="4/4 (4 beats per bar, confidence 0.80)" if beats is not None else "")
+
+
+@pytest.mark.parametrize("method", ["scheirer", "matlab"])
+def test_every_view_draws_headless(tmp_path, method):
+    """Each view renders from a written-and-read plot_data file, without a window."""
+    from matplotlib.figure import Figure
+    from plot_data import read_plot_data
+    import plot_view
+
+    data = read_plot_data(_write_sample_plot_data(tmp_path, method))
+    for view in plot_view.VIEWS:
+        fig = Figure()
+        plot_view.draw_view(fig, data, view)
+        assert fig.axes or view == "Beats", view
+    assert plot_view.has_view(data, "Beats") == (method == "scheirer")
+    out = tmp_path / "tempo.png"
+    plot_view.save_view_png(data, "Tempo", str(out))
+    assert out.stat().st_size > 0
+
+
+def test_results_tab_and_meter_appear_from_worker_lines(hidden_root, tmp_path):
+    """TEMPO/BEATS/METER/PLOTDATA lines become a tempo row with the meter and a plot tab."""
+    import GUI_functionality
+    from rhythm_detection import format_meter_line, format_plotdata_line, format_tempo_line
+
+    controller = GUI_functionality.GUIController(hidden_root)
+    controller.build_ui()
+    _pump(controller, [
+        format_tempo_line("/music/my track.mp3", 120.0) + "\n",
+        format_meter_line(4, "4/4", 0.8) + "\n",
+        format_plotdata_line(_write_sample_plot_data(tmp_path)) + "\n",
+    ])
+    assert "4/4 (4 beats per bar)" in _label_texts(controller.tempo_frame)
+    tabs = controller.results_notebook.tabs()
+    assert len(tabs) == 1
+    assert controller.results_notebook.tab(tabs[0], "text") == "my track.mp3"
+    controller._clear_results()
+    assert not controller.results_notebook.tabs()
+
+
+def test_palette_follows_the_window_background(hidden_root):
+    """Dark window -> light-on-dark colours; light window -> the original navy/red."""
+    import palette
+
+    hidden_root.configure(bg="#1e1e1e")
+    dark = palette.palette_for(hidden_root)
+    hidden_root.configure(bg="#ececec")
+    light = palette.palette_for(hidden_root)
+    assert dark["dark"] and not light["dark"]
+    assert dark["accent"] == palette.DARK["accent"] and light["accent"] == palette.LIGHT["accent"]
+    assert dark["bg"] == "#1e1e1e"
+
+
+def _contrast(a, b):
+    def lum(hex_colour):
+        channels = [int(hex_colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+        return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+    hi, lo = sorted((lum(a), lum(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+@pytest.mark.parametrize("theme,background", [("LIGHT", "#ececec"), ("DARK", "#1e1e1e")])
+def test_palette_text_colours_are_readable(theme, background):
+    """Every text colour meets WCAG AA (4.5:1) on its theme's window background."""
+    import palette
+
+    colours = getattr(palette, theme)
+    for key in ("accent", "mark", "muted", "error"):
+        assert _contrast(colours[key], background) >= 4.5, (theme, key)

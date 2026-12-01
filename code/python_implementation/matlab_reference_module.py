@@ -1,5 +1,11 @@
 """Strict port of the MATLAB reference (code/matlab_reference_codes/).
 
+In plain words: the project started from a set of MATLAB scripts. This module
+is a faithful Python copy of their tempo calculation, mistakes and all, so the
+results can be compared with the original one-to-one. It is the "MATLAB
+reference" method in the GUI. It is simpler than the default pipeline and only
+listens to 2.2 s from the middle of the song, so it is usually less accurate.
+
 Each function translates the .m file of the same name line for line, quirks
 included, so its output can be compared with the MATLAB directly. Nothing here
 is "improved". Where the MATLAB does something questionable, the comment says

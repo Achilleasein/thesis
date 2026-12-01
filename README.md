@@ -6,6 +6,12 @@ Filterbank-based musical beat and tempo detection, following the Scheirer /
 
 ## How it works
 
+New to signal processing? Start with the plain-language guide,
+[`code/python_implementation/README.md`](code/python_implementation/README.md):
+every stage explained in everyday words, a pipeline diagram and a glossary.
+The thesis text (`writing/thesis.md`, in Greek) has a "Με απλά λόγια" box
+after each technical section and a glossary in Appendix A.
+
 The pipeline runs once per input file:
 
 | Stage | Module | What it does |
@@ -20,6 +26,7 @@ The pipeline runs once per input file:
 | combine | `comb_filter_module.combine_band_energies` | standardise each band, then sum, so all six get an equal vote |
 | pick | `comb_filter_module.find_fundamental_tempo` | strongest *interior* peak of the combined curve |
 | beats | `beat_tracking_module.track_beats` | envelopes decimated to 200 Hz; beat phase read from a comb resonator's delay line (Scheirer 1998, §II.C) |
+| meter | `meter_module.estimate_meter` | beats per bar (2, 3, 4, 5, 6, 7, 9) from which grouping of the beats best explains their per-band accents; an extension, not in the paper |
 
 `resonator_energies` evaluates Scheirer's feedback comb resonators
 `y[t] = a·y[t−T] + (1−a)·x[t]` (half-energy time 1.5 s) in closed form, from one
@@ -106,9 +113,45 @@ press **Run Detection**. The samples are only ever selected by pressing that
 button — nothing is chosen for you when the window opens. A **Detected Tempo**
 panel at the top shows one large `<n> BPM`
 readout per track as soon as each result arrives, the latest also appearing in
-the status bar. Below it the worker's log streams live, and each plot appears as
-soon as it is written. If a run produces no tempo at all the panel says so
-explicitly rather than staying blank, and the log holds the reason.
+the status bar. Below it the worker's log streams live. If a run produces no
+tempo at all the panel says so explicitly rather than staying blank, and the
+log holds the reason.
+
+The **Method** toggle in the top bar switches between the Scheirer pipeline
+(tempo, beats and time signature) and the strict MATLAB reference (tempo only);
+the choice applies from the next run, and the tempo panel's title names the
+method that produced its numbers.
+
+**Results** has one tab per track, drawn live by matplotlib inside the window
+(`GUI/plot_view.py`) rather than as pictures, so the plots use the window's
+colours, and zoom, pan and the cursor readout work through the toolbar under
+each plot. Each tab switches between four views: **Tempo** (the combined score
+with the chosen tempo and its half/double marked), **Beats** (beats over the
+onset signal, bar starts in bold; opens on 12 s mid-track, pan for the rest),
+**Bands** (the six per-band scores) and **Signal** (the waveform). *Save PNG…*
+saves the current view as zoomed; *Save All as PNG…* writes every view of every
+track.
+
+### Time signature
+
+Each tempo row also shows an estimated time signature, e.g. `4/4 (4 beats per
+bar)`. `meter_module` takes, for every beat, the peak onset in each of the six
+bands (kick drums show in the low band, snares in the middle ones) and scores
+each bar length N by how much of the variation in those accent profiles is
+explained by the beat's position k mod N: a one-way ANOVA F statistic, fitted in
+8-bar windows so one dropped beat cannot shift the grouping for the rest of the
+song. Multiples of the true length explain no more but spend more degrees of
+freedom, so 8 does not beat 4. The bar start is the position with the strongest
+low-band accent.
+
+Limits worth stating in the thesis: audio does not carry the lower number, so
+2/4 and 4/4 (and 3/4 vs 6/8) are a matter of notation and the display says
+"2/4 or 4/4" when two beats win; uneven meters (7/8 as 3+2+2, zeibekiko 9/8)
+break the even beat the tracker assumes; and a tempo found at half or double the
+true value halves or doubles the bar. On the 22 evaluation tracks, all in 4/4,
+every confident estimate is 4 or "2/4 or 4/4"; synthetic patterns in 3, 4, 5, 7
+and 9 are recovered exactly (`tests/test_meter.py`). Put your own recordings in
+`music_files/local/` (git-ignored; see its README) to try Hadjidakis or Tool.
 
 ## Running the analysis without the GUI
 
@@ -153,8 +196,21 @@ off-beat accents pull the phase half a beat sideways. On the evaluation set, the
 share of beat intervals within 15% of the period rose from 82% to 94% (see
 `HALF_ENERGY_TIME`).
 
-These two line formats are the interface the GUI reads to populate its tempo
-panel and image gallery, so they are machine-readable on purpose: the BPM
+When a time signature can be estimated, and for every file, two more lines
+follow:
+
+```
+METER: 4 4/4 0.75
+PLOTDATA: /path/to/results/pathfinder_plot.npz
+```
+
+`METER:` gives beats per bar, the conventional signature and a 0–1 confidence.
+`PLOTDATA:` names an `.npz` holding the arrays behind every plot
+(`plot_data.write_plot_data`), which the GUI draws live. `--no-png` skips the
+PNGs (about a second per track); the GUI always passes it.
+
+These line formats are the interface the GUI reads to populate its tempo
+panel and results tabs, so they are machine-readable on purpose: the BPM
 precedes the path so that paths containing spaces still parse, and the path is
 included because a file that fails earlier prints nothing at all, which would
 silently shift any positional match. `rhythm_detection.format_tempo_line` is the
@@ -167,7 +223,7 @@ filterbank. The tempo and beat stages run on the envelopes decimated further,
 to 1 kHz and 200 Hz.
 
 In the GUI, each track's row in the **Detected Tempo** panel also shows its beat
-count, plus a button that opens the Audacity label track.
+count and time signature, plus a button that opens the Audacity label track.
 
 ### Strict MATLAB reference mode
 
@@ -175,7 +231,8 @@ count, plus a button that opens the Audacity label track.
 python rhythm_detection.py --matlab track.mp3
 ```
 
-In the GUI, tick **Strict MATLAB reference**. This runs
+In the GUI, press **MATLAB reference (tempo only)** in the **Method** toggle
+(**Scheirer 1998** switches back); it applies from the next run. This runs
 `matlab_reference_module`, a line-by-line port of `control.m`'s tempo path. It
 resamples to 8192 Hz, takes the 2.2 s excerpt from mid-song, and uses brick-wall
 FFT bands, `hwindow`, `diffrect` and the four `timecomb` passes down to 0.01 BPM.

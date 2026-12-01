@@ -12,46 +12,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from comb_filter_module import combine_band_energies, find_fundamental_tempo
+# Re-exported: these used to live here.
+from plot_data import decimate_for_plot, safe_basename  # noqa: F401  pylint: disable=unused-import
 # pylint: enable=wrong-import-position
-
-
-def decimate_for_plot(
-    time_axis: np.ndarray,
-    signal: np.ndarray,
-    max_points: int = 8000,
-) -> Tuple[np.ndarray, np.ndarray]:
-    """
-    Reduce a waveform to a plottable overview without losing its extremes.
-
-    Plotting every sample of a multi-minute track pushes millions of points at a
-    few thousand pixels of axis -- ~0.8 GB of peak memory for a 4-minute file,
-    and none of it visible. Taking every k-th sample would be cheap but would
-    miss the peaks between samples and draw the track quieter than it is, so
-    keep the min AND max of each block: the outline still spans the true
-    amplitude range at every horizontal position.
-
-    Returns the input unchanged when it is already small enough.
-    """
-    n = signal.size
-    if n <= max_points or max_points < 2:
-        return time_axis, signal
-
-    block = int(np.ceil(n / (max_points // 2)))
-    usable = (n // block) * block
-    blocks = signal[:usable].reshape(-1, block)
-
-    out = np.empty(blocks.shape[0] * 2, dtype=float)
-    out[0::2] = blocks.min(axis=1)
-    out[1::2] = blocks.max(axis=1)
-    # Both the min and max of a block are drawn at the block's start time, so
-    # each block becomes a short vertical stroke spanning its amplitude range.
-    out_t = np.repeat(time_axis[:usable:block], 2)
-    return out_t, out
-
-
-def safe_basename(path: str) -> str:
-    base = os.path.splitext(os.path.basename(path))[0]
-    return "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in base)
 
 
 def save_plots(
@@ -151,11 +114,6 @@ def save_plots(
     plt.close(fig2)
 
     return analysis_path, total_path, fundamental_tempo
-
-
-def beat_labels_path(results_dir: str, input_filename: str) -> str:
-    """Where the Audacity label track for ``input_filename`` is written."""
-    return os.path.join(results_dir, f"{safe_basename(input_filename)}_beats.txt")
 
 
 def save_beat_plot(

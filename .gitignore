@@ -159,3 +159,6 @@ cython_debug/
 
 .idea/
 code/python_implementation/results/*
+# Commercial recordings for local analysis only (see music_files/local/README.md)
+music_files/local/*
+!music_files/local/README.md

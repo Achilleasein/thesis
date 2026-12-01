@@ -1,5 +1,11 @@
 """Spawning of the rhythm_detection worker process for the GUI.
 
+In plain words: the window does not analyse audio itself. This module starts
+the analysis as a separate program (``rhythm_detection.py``, or the packaged
+app re-running itself with ``--run-detection``) and hands its output streams
+back to the window, so the window stays responsive during a long analysis
+and can stop the run when it is closed.
+
 Also the single place that puts the implementation directory on sys.path. This
 module already owns the GUI-to-worker relationship, and every GUI module that
 needs something from one level up (app_paths, rhythm_detection) imports this
@@ -43,7 +49,7 @@ def _worker_command(arg_files: list[str]) -> tuple[list[str], str | None]:
     if not os.path.isfile(script_path):
         raise FileNotFoundError(f"Could not find rhythm_detection.py at: {script_path}")
     # -u keeps the child's stdout unbuffered: without it Python block-buffers
-    # when stdout is a pipe, so the "SAVED:" lines the GUI watches for would
+    # when stdout is a pipe, so the TEMPO:/BEATS:/METER:/PLOTDATA: lines the GUI watches for would
     # only surface once the process exits.
     return [sys.executable, "-u", script_path, *arg_files], os.path.dirname(script_path)
 

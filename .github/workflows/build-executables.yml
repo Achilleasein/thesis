@@ -96,6 +96,16 @@ jobs:
           "$BIN" --run-detection music_files/pathfinder.mp3 | tee smoke.log
           grep -q "^TEMPO: " smoke.log
           grep -q "^SAVED: " smoke.log
+          grep -q "^BEATS: " smoke.log
+          # The GUI's other method: the strict MATLAB port, tempo only.
+          "$BIN" --run-detection --matlab music_files/pathfinder.mp3 | tee smoke-matlab.log
+          grep -q "^TEMPO: " smoke-matlab.log
+          ! grep -q "^BEATS: " smoke-matlab.log
+          # What the GUI runs: no PNGs, plot data for the live plots, and the meter.
+          "$BIN" --run-detection --no-png music_files/pathfinder.mp3 | tee smoke-gui.log
+          grep -q "^PLOTDATA: " smoke-gui.log
+          grep -q "^METER: " smoke-gui.log
+          ! grep -q "^SAVED: " smoke-gui.log
 
       - name: Stage download folder
         shell: bash
