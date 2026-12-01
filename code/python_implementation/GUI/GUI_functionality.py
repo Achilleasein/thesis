@@ -7,6 +7,8 @@ than snake_case, so the naming check is suppressed for this file alone.
 import os
 import queue
 import re
+import subprocess
+import sys
 import threading
 import time
 import tkinter as tk
@@ -39,6 +41,18 @@ _RUN_FINISHED = object()
 SAVED_LINE_RE = re.compile(r"^\s*SAVED:\s*(?P<path>.+\.(?:png|jpg|jpeg|bmp))\s*$", re.IGNORECASE)
 TEMPO_LINE_RE = re.compile(r"^\s*TEMPO:\s*(?P<bpm>[0-9]+(?:\.[0-9]+)?)\s*BPM\s+(?P<path>.+?)\s*$",
                            re.IGNORECASE)
+# rhythm_detection.format_beats_line is the producer.
+BEATS_LINE_RE = re.compile(r"^\s*BEATS:\s*(?P<count>[0-9]+)\s+(?P<path>.+?)\s*$", re.IGNORECASE)
+
+
+def open_with_system(path: str) -> None:
+    """Open a file with the operating system's default application for it."""
+    if sys.platform == "darwin":
+        subprocess.Popen(["open", path])  # pylint: disable=consider-using-with
+    elif os.name == "nt":
+        os.startfile(path)  # pylint: disable=no-member  # Windows only
+    else:
+        subprocess.Popen(["xdg-open", path])  # pylint: disable=consider-using-with
 
 
 class GUIController:
@@ -55,6 +69,9 @@ class GUIController:
         self.track2_path: str | None = None
         self.track1_var = tk.StringVar(value="Not selected")
         self.track2_var = tk.StringVar(value="Not selected")
+        # Off: the default pipeline. On: the strict port of the MATLAB reference
+        # (rhythm_detection --matlab), which reports tempo only.
+        self.matlab_mode = tk.BooleanVar(value=False)
 
         # UI elements and state
         self.controls_frame: tk.Frame | None = None
@@ -107,6 +124,9 @@ class GUIController:
 
         close_btn = tk.Button(btns_frame, text="Close", command=self.on_close)
         close_btn.pack(side=tk.LEFT)
+
+        tk.Checkbutton(btns_frame, text="Strict MATLAB reference (tempo only)",
+                       variable=self.matlab_mode).pack(side=tk.LEFT, padx=(12, 0))
 
         # Right: compact track selection
         tracks_frame = tk.LabelFrame(self.controls_frame, text="Tracks", padx=6, pady=6)
@@ -211,6 +231,7 @@ class GUIController:
                     continue
                 self._append_log(text, tag)
                 self._maybe_show_tempo(text)
+                self._maybe_show_beats(text)
                 self._maybe_show_saved_image(text)
         except queue.Empty:
             pass
@@ -228,6 +249,21 @@ class GUIController:
         except ValueError:  # not a number after all; leave it in the log only
             return
         self._add_tempo_result(match.group("path").strip(), bpm)
+
+    def _maybe_show_beats(self, line: str) -> None:
+        """Add the beat count, and a button for the label track, to the latest tempo row."""
+        match = BEATS_LINE_RE.match(line)
+        if match is None or self.tempo_frame is None or not self._tempo_results:
+            return
+        rows = [w for w in self.tempo_frame.winfo_children() if isinstance(w, tk.Frame)]
+        if not rows:
+            return
+        labels_path = match.group("path").strip()
+        tk.Label(rows[-1], text=f"{match.group('count')} beats", anchor="e",
+                 fg="#555555").pack(side=tk.RIGHT, padx=(0, 12))
+        if os.path.isfile(labels_path):
+            tk.Button(rows[-1], text="Open beats (Audacity labels)",
+                      command=lambda: open_with_system(labels_path)).pack(side=tk.RIGHT, padx=(0, 8))
 
     def _maybe_show_saved_image(self, line: str) -> None:
         """Render a plot as soon as the worker announces it with a SAVED: line."""
@@ -370,7 +406,7 @@ class GUIController:
             self._workdir = str(app_paths.results_dir())
 
             # Launch process
-            proc = run_rhythm_detection(tracks)
+            proc = run_rhythm_detection(tracks, ["--matlab"] if self.matlab_mode.get() else [])
             self.detection_proc = proc
 
             # Hook up streaming

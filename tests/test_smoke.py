@@ -24,12 +24,12 @@ from comb_filter_module import (  # noqa: E402
     combine_band_energies,
     create_comb_filter,
     find_fundamental_tempo,
+    onset_autocorrelation,
+    resonator_energies,
 )
-from diff_rect_module import diff_rect  # noqa: E402
-from envelope_module import get_envelope  # noqa: E402
 from filterbank_module import create_filterbank, read_audio  # noqa: E402
 from plot_handler import decimate_for_plot  # noqa: E402  (forces the Agg backend)
-from rhythm_detection import get_scheirer_bands  # noqa: E402
+from rhythm_detection import analyse_signal, decimate_for_analysis, get_scheirer_bands  # noqa: E402
 # pylint: enable=wrong-import-position
 
 # Must match the range rhythm_detection.main() searches.
@@ -145,30 +145,89 @@ def test_find_fundamental_tempo_falls_back_when_monotone():
 
 @pytest.mark.parametrize("name,expected_bpm", [
     ("pathfinder.mp3", 120.0),
-    ("celebration.mp3", 80.0),
+    # Was pinned at 80 while the tempo stage used a 3-impulse comb. The track's
+    # bar repeats every 2.0 s with accents 0.75 + 0.75 + 0.5 s apart (a 3+3+2
+    # pattern): the onset autocorrelation is 0.65 at 2.0 s but -0.03 at
+    # 3 x 0.75 = 2.25 s, so 80 BPM is not a pulse that keeps repeating. Three
+    # impulses 0.75 s apart just match the three accents (see
+    # test_resonator_scoring_hears_a_weak_pulse_under_3_3_2_accents). Not yet
+    # confirmed by ear.
+    ("celebration.mp3", 120.0),
 ])
 def test_detects_known_tempo(name, expected_bpm):
-    """End-to-end accuracy: decode -> filterbank -> envelope -> diff-rect -> tempo.
+    """End-to-end accuracy through the same analyse_signal the application runs.
 
     Pins the detected tempo of the bundled tracks so that changes to the
-    envelope window, the comb-filter maths or the peak picking cannot silently
-    regress accuracy. A +/-2 BPM tolerance absorbs FFT rounding differences
-    across the platform and Python-version matrix without letting an octave
-    error (60 or 160 instead of 80) slip through.
+    envelope window, the tempo scoring, the band weighting or the peak picking
+    cannot silently regress accuracy. The +/-2 BPM tolerance absorbs FFT
+    rounding differences across the platform and Python-version matrix without
+    letting an octave error through.
     """
     signal, fs = read_audio(str(MUSIC_DIR / name))
-    signal = signal[: fs * 20]  # 20 s slice keeps CI fast; the answer is stable
+    signal = signal[: fs * 30]  # 30 s keeps CI fast; the answer is stable
 
-    per_band = []
-    for band in create_filterbank(signal, fs, get_scheirer_bands(fs)):
-        onsets = diff_rect(get_envelope(band, fs))
-        per_band.append(analyze_tempo(onsets, fs, TEMPO_RANGE))
-
-    # Same aggregation as plot_handler.save_plots, so this covers the real path.
-    detected = find_fundamental_tempo(TEMPO_RANGE, combine_band_energies(per_band))
+    detected = analyse_signal(signal, fs).tempo
     assert abs(detected - expected_bpm) <= 2.0, (
         f"{name}: expected ~{expected_bpm} BPM, got {detected}"
     )
+
+
+def _tresillo_onsets(rate: int, seconds: float, pulse: float) -> np.ndarray:
+    """3+3+2 accents (0, 0.75, 1.5 s of every 2 s bar) over a quarter-note pulse at 120 BPM."""
+    onset = np.zeros(int(seconds * rate))
+    for bar_start in np.arange(0, seconds - 2, 2.0):
+        for offset in (0.0, 0.75, 1.5):
+            onset[int(round((bar_start + offset) * rate))] += 1.0
+        for beat in (0.0, 0.5, 1.0, 1.5):
+            onset[int(round((bar_start + beat) * rate))] += pulse
+    return onset
+
+
+def test_resonator_scoring_hears_a_weak_pulse_under_3_3_2_accents():
+    """A quiet 120 BPM pulse under 3+3+2 accents: the 3-impulse comb says 80, the resonators 120.
+
+    Three impulses 0.75 s apart line up with the three accents exactly, so the
+    short comb only switches to 120 once the pulse is about half as loud as the
+    accents. The resonators weigh every multiple of the period, and the pulse
+    repeats at all of them, so a pulse at 20% of the accents is already enough.
+    (With no pulse at all both pick 80: the accents alone do repeat every 0.75 s
+    more often than every 0.5 s.)
+    """
+    rate = 1000
+    onset = _tresillo_onsets(rate, 60, pulse=0.2)
+    grid = np.arange(60, 240, 0.5)
+    comb = find_fundamental_tempo(grid, analyze_tempo(onset, rate, grid))
+    resonator = find_fundamental_tempo(
+        grid, resonator_energies(onset_autocorrelation(onset, 16 * rate), rate, grid))
+    assert abs(comb - 80) <= 1
+    assert abs(resonator - 120) <= 1
+
+
+def test_resonator_energies_resolve_between_integer_lags():
+    """Fractional lags: a 0.1 BPM grid must not collapse into flat steps.
+
+    At 1 kHz, 119.9 and 120.0 BPM are 500.4 and 500.0 samples. Rounded to whole
+    samples, neighbouring tempos share a delay and score identically, and a flat
+    top is invisible to find_fundamental_tempo.
+    """
+    rate = 1000
+    period = rate * 60 / 121.3  # deliberately between grid points and samples
+    onset = np.zeros(60 * rate)
+    onset[np.round(np.arange(0, onset.size - 1, period)).astype(int)] = 1.0
+    grid = np.round(np.arange(1100, 1300) / 10.0, 1)
+    scores = resonator_energies(onset_autocorrelation(onset, 16 * rate), rate, grid)
+    assert np.all(np.diff(scores) != 0)
+    assert abs(find_fundamental_tempo(grid, scores) - 121.3) <= 0.1
+
+
+def test_onset_autocorrelation_does_not_wrap():
+    """Lags must be linear, not circular: the last sample cannot correlate with the first."""
+    x = np.zeros(100)
+    x[0] = x[-1] = 1.0
+    r = onset_autocorrelation(x, 99)
+    centred = x - x.mean()
+    assert np.isclose(r[1], np.dot(centred[:-1], centred[1:]))
+    assert np.isclose(r[99], centred[0] * centred[99])
 
 
 def test_decimate_for_plot_keeps_isolated_peaks():
@@ -206,3 +265,12 @@ def test_bands_stay_below_nyquist():
             assert 0 < lowcut < highcut < fs / 2, f"bad band {(lowcut, highcut)} at fs={fs}"
         # And the filterbank must actually build at that rate.
         create_filterbank(np.zeros(fs, dtype=float), fs, bands)
+
+
+@pytest.mark.parametrize("fs,expected", [(44100, 11025), (48000, 12000), (22050, 11025),
+                                         (16000, 16000), (8000, 8000)])
+def test_decimate_for_analysis_rates(fs, expected):
+    """Largest integer factor that keeps the rate >= 11025 Hz; low rates pass through."""
+    out, rate = decimate_for_analysis(np.zeros(fs), fs)
+    assert rate == expected
+    assert abs(out.size - expected) <= 1
