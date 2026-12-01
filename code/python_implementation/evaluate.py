@@ -102,7 +102,9 @@ def detect_matlab(path: Path):
 
 def detect_librosa(path: Path):
     """librosa's dynamic-programming beat tracker (Ellis 2007), with its defaults."""
-    import librosa  # pylint: disable=import-outside-toplevel  # optional: pip install librosa
+    # Optional dependency (the "benchmark" extra), so imported here and not
+    # installed in CI, where pylint would otherwise report import-error.
+    import librosa  # pylint: disable=import-outside-toplevel,import-error
 
     y, sr = librosa.load(str(path), sr=22050, mono=True)
     tempo, beats = librosa.beat.beat_track(y=y, sr=sr, units="time")
