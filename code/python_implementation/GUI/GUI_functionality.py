@@ -55,6 +55,9 @@ class GUIController:
         self.track2_path: str | None = None
         self.track1_var = tk.StringVar(value="Not selected")
         self.track2_var = tk.StringVar(value="Not selected")
+        # Off: the default pipeline. On: the strict port of the MATLAB reference
+        # (rhythm_detection --matlab), which reports tempo only.
+        self.matlab_mode = tk.BooleanVar(value=False)
 
         # UI elements and state
         self.controls_frame: tk.Frame | None = None
@@ -107,6 +110,9 @@ class GUIController:
 
         close_btn = tk.Button(btns_frame, text="Close", command=self.on_close)
         close_btn.pack(side=tk.LEFT)
+
+        tk.Checkbutton(btns_frame, text="Strict MATLAB reference (tempo only)",
+                       variable=self.matlab_mode).pack(side=tk.LEFT, padx=(12, 0))
 
         # Right: compact track selection
         tracks_frame = tk.LabelFrame(self.controls_frame, text="Tracks", padx=6, pady=6)
@@ -370,7 +376,7 @@ class GUIController:
             self._workdir = str(app_paths.results_dir())
 
             # Launch process
-            proc = run_rhythm_detection(tracks)
+            proc = run_rhythm_detection(tracks, ["--matlab"] if self.matlab_mode.get() else [])
             self.detection_proc = proc
 
             # Hook up streaming

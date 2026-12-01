@@ -13,15 +13,20 @@ The pipeline runs once per input file:
 | decode | `filterbank_module.read_audio` | soundfile, falling back to audioread; downmixed to mono |
 | filterbank | `filterbank_module.bandpass_filter` | six Butterworth bands (1–200 … 3200–5000 Hz), one at a time |
 | envelope | `envelope_module.get_envelope` | full-wave rectify, then smooth with a decaying half-Hann window |
+| decimate | `beat_tracking_module.downsample_envelope` | envelope to 1 kHz (tempo) and 200 Hz (beats); nothing is left above ~10 Hz |
 | onsets | `diff_rect_module.diff_rect` | differentiate, then half-wave rectify |
-| tempo | `comb_filter_module.analyze_tempo` | energy against a bank of 3-impulse comb filters, 60–179 BPM |
+| tempo | `comb_filter_module.resonator_energies` | Scheirer's resonator score at every 0.1 BPM over 60–240 BPM |
 | combine | `comb_filter_module.combine_band_energies` | standardise each band, then sum, so all six get an equal vote |
 | pick | `comb_filter_module.find_fundamental_tempo` | strongest *interior* peak of the combined curve |
+| beats | `beat_tracking_module.track_beats` | envelopes decimated to 200 Hz; beat phase read from a comb resonator's delay line (Scheirer 1998, §II.C) |
 
-`analyze_tempo` does not actually build comb filters. It evaluates the identical
-energy analytically from the signal's autocorrelation, which needs two FFTs for
-the whole tempo range instead of one per tempo. `create_comb_filter` is kept as
-the readable reference definition of what the maths encodes.
+`resonator_energies` evaluates Scheirer's feedback comb resonators
+`y[t] = a·y[t−T] + (1−a)·x[t]` (half-energy time 1.5 s) in closed form, from one
+autocorrelation per band. That works out to the autocorrelation at *every*
+multiple of the period, weighted by a decaying exponential. The 3-impulse comb
+of `timecomb.m` (still available as `analyze_tempo`, and used by `--matlab`)
+looks only at lags T and 2T. Lags are fractional, so the 0.1 BPM grid has real
+resolution and is not rounded to whole samples.
 
 The final step deliberately ignores the range boundaries. A comb at half the
 true tempo still lands on every other beat, so an octave alias scores highly —
@@ -30,8 +35,38 @@ left-hand neighbour exists to disqualify it, so a plain `argmax` reports the
 boundary rather than a peak.
 
 On the two bundled tracks the detector reports **pathfinder 120 BPM** and
-**celebration 80 BPM**. Both are pinned by `tests/test_smoke.py`; see the
+**celebration 120 BPM**. Both are pinned by `tests/test_smoke.py`; see the
 caveat under "Tests" before trusting them as ground truth.
+
+## Evaluation
+
+`music_files/eval/` holds 22 CC BY 4.0 tracks by Kevin MacLeod (incompetech.com)
+whose tempo is published by the source (`ground_truth.csv`, attributions in
+`LICENSES.md`). They cover 64–200 BPM across rock, electronic, funk, jazz/swing,
+Latin, reggae, blues, hip-hop, orchestral and ambient. Run:
+
+```sh
+cd code/python_implementation
+python evaluate.py            # default pipeline
+python evaluate.py --matlab   # the strict MATLAB reference
+```
+
+Accuracy1 counts estimates within 4% of the published tempo. Accuracy2 also
+accepts 2x, 3x, 1/2 and 1/3 (metrical-level errors), as in MIREX.
+
+| Detector | Accuracy1 | Accuracy2 |
+| --- | --- | --- |
+| Strict MATLAB reference (`--matlab`) | 27% | 41% |
+| 3-impulse comb, 60–179 BPM, 1 BPM grid (previous default) | 59% | 95% |
+| Resonators, 60–240 BPM, 0.1 BPM grid (current default) | **68%** | **95%** |
+
+Six of the seven remaining Accuracy1 misses are at half the published tempo
+(e.g. 85 for 170, 100 for 200). That is a choice of metrical level, and the
+source's own convention is not always the quarter note. Neither a perceptual
+tempo prior nor a rule comparing the score at double tempo separated those
+misses from correct answers on this set, so neither was added. On correctly
+detected tracks the tempo is within 0.14% on average (median 0.00%).
+
 
 ## Running the app
 
@@ -88,6 +123,25 @@ itself is printed as:
 TEMPO: 120.00 BPM /path/to/pathfinder.mp3
 ```
 
+Beat positions follow, on a third line, along with a third PNG
+(`<name>_beats.png`, 12 s from mid-track with the beats marked) and an Audacity
+label track (`<name>_beats.txt`; in Audacity use *File → Import → Labels…* next
+to the audio to check the beats by ear):
+
+```
+BEATS: 485 /path/to/results/pathfinder_beats.txt
+```
+
+The beat tracker follows the paper. A resonator at the detected tempo runs over
+the band-equalised onset signal at 200 Hz. Every 25 ms the peak of its delay line
+predicts the next beat. A beat is assigned where enough consecutive predictions
+agree, and its time is their average. Because the resonator keeps re-centring on
+the actual onsets, its whole-sample delay does not build up into drift over a
+track. Its half-energy time is 4 s, not the paper's 1.5 s. With 1.5 s, strong
+off-beat accents pull the phase half a beat sideways. On the evaluation set, the
+share of beat intervals within 15% of the period rose from 82% to 94% (see
+`HALF_ENERGY_TIME`).
+
 These two line formats are the interface the GUI reads to populate its tempo
 panel and image gallery, so they are machine-readable on purpose: the BPM
 precedes the path so that paths containing spaces still parse, and the path is
@@ -96,9 +150,24 @@ silently shift any positional match. `rhythm_detection.format_tempo_line` is the
 single definition of the tempo format, and a test asserts the GUI's regex parses
 what it produces.
 
-Expect roughly 5 s and ~1.3 GB of peak memory for 6.5 minutes of audio at
-44.1 kHz. Note that everything runs at the full sample rate, unlike the MATLAB
-reference which works at 4096 Hz.
+Expect roughly 6.5 s and ~1.1 GB of peak memory for 6.5 minutes of audio at
+44.1 kHz. The filterbank and envelope run at the file's own rate. The tempo and
+beat stages run on the decimated envelopes.
+
+### Strict MATLAB reference mode
+
+```sh
+python rhythm_detection.py --matlab track.mp3
+```
+
+In the GUI, tick **Strict MATLAB reference**. This runs
+`matlab_reference_module`, a line-by-line port of `control.m`'s tempo path. It
+resamples to 8192 Hz, takes the 2.2 s excerpt from mid-song, and uses brick-wall
+FFT bands, `hwindow`, `diffrect` and the four `timecomb` passes down to 0.01 BPM.
+The port keeps the reference's quirks too (circular convolutions, an off-by-one
+mirror bin), each noted in the module docstring. It reports tempo only:
+`control.m` places the beats with `phasealign.m`, which is not in the
+repository. Plots go to `results/matlab/`.
 
 ## Standalone application
 
@@ -177,12 +246,13 @@ The headless smoke tests run on Windows, macOS and Linux across Python
   frozen code paths cannot be exercised from a checkout, so what is pinned is
   the agreement between the modules that implement them.
 
-**Caveat on those expected values.** `celebration = 80` is well supported: five
-of six bands and an independent spectral-flux estimate (79.5) agree.
-`pathfinder = 120` is confirmed only up to the octave — all six bands put their
-strongest interior peak at 120, but an independent flux estimate landed on 60,
-the same octave family. If you know the notated tempi, correct `expected_bpm` in
-`test_detects_known_tempo`.
+**Caveat on those expected values.** Neither track has a published tempo.
+`celebration` used to be pinned at 80, which is what a 3-impulse comb and a
+spectral-flux estimate (79.5) give. But its onset autocorrelation is 0.65 at
+2.0 s and −0.03 at 3 × 0.75 = 2.25 s. So the bar repeats every 2 s, with 3+3+2
+accents, and 0.75 s is not a period that keeps repeating. That fits 120 BPM.
+`pathfinder = 120` is confirmed only up to the octave. If you know the notated
+tempi, correct `expected_bpm` in `test_detects_known_tempo`.
 
 ## Linting
 
@@ -250,7 +320,8 @@ before summing gives all six an equal vote.
 
 # Music used:
 
-- https://soundcloud.com/creatorchords/pathfinder
+- https://soundcloud.com/creatorchords/pathfinder (see `music_licenses.md`)
+- `music_files/eval/`: 22 tracks by Kevin MacLeod, CC BY 4.0 (see `music_files/eval/LICENSES.md`)
 
 
 # TO-DO:
@@ -258,11 +329,9 @@ Detect simple beat 4/4 from a Pop song.
 
 Known gaps in the current implementation:
 
-- No downsampling. Everything runs at 44.1 kHz where the reference uses
-  4096 Hz, so the comb-filter stage does roughly 10x the necessary work.
-- Octave errors are avoided rather than resolved. A perceptual tempo prior
-  (~100–150 BPM, per Scheirer) would decide 60-vs-120 on principle.
-- Tempo resolution is fixed at 1 BPM over 60–179; the reference's recursive
-  refinement for finer resolution is not implemented.
-- Only two sample tracks, which is too few to tune the band weighting or a
-  tempo prior against without overfitting.
+- Metrical level: 6 of 22 evaluation tracks come out at half the published
+  tempo. A tempo prior was tried and made things worse; see "Evaluation".
+- No beat annotations: beat positions are checked by eye, by ear (the Audacity
+  label tracks) and by interval regularity, not against ground truth.
+- The filterbank still runs at the file's sample rate. Resampling to ~11 kHz
+  first would keep every band and cut memory roughly 4x.
