@@ -48,9 +48,10 @@ def _worker_command(arg_files: list[str]) -> tuple[list[str], str | None]:
     return [sys.executable, "-u", script_path, *arg_files], os.path.dirname(script_path)
 
 
-def run_rhythm_detection(file_paths: Sequence[str]) -> subprocess.Popen:
+def run_rhythm_detection(file_paths: Sequence[str], options: Sequence[str] = ()) -> subprocess.Popen:
     """
     Launch the rhythm detection worker in a separate process, passing one or more file paths.
+    ``options`` are extra worker flags placed before the files, e.g. ``["--matlab"]``.
     Returns:
         subprocess.Popen: the spawned process handle with stdout/stderr pipes
     Raises:
@@ -63,7 +64,7 @@ def run_rhythm_detection(file_paths: Sequence[str]) -> subprocess.Popen:
 
     # Ensure absolute paths for audio files
     arg_files = [os.path.abspath(p) for p in file_paths]
-    command, cwd = _worker_command(arg_files)
+    command, cwd = _worker_command([*options, *arg_files])
 
     # The frozen bootloader has no -u to pass, so ask for unbuffered streams the
     # only other way CPython offers. Harmless on the source path, where -u has

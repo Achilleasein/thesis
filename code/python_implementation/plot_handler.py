@@ -1,6 +1,6 @@
 """Rendering and saving of the analysis figures for one analysed track."""
 import os
-from typing import Sequence, Tuple
+from typing import Optional, Sequence, Tuple
 
 # Select a non-interactive backend so figures can be saved in a subprocess with
 # no display attached. matplotlib.use() must run before pyplot is imported, so
@@ -62,6 +62,8 @@ def save_plots(
     tempo_range: np.ndarray,
     per_band_energies: Sequence[np.ndarray],
     results_dir: str,
+    *,
+    combined: Optional[Tuple[np.ndarray, float, str]] = None,
 ) -> Tuple[str, str, float]:
     """
     Create and save the analysis plots:
@@ -76,6 +78,11 @@ def save_plots(
         tempo_range: Array of tempos (BPM)
         per_band_energies: Sequence of arrays, one per band, energies vs tempo
         results_dir: Directory to save the figures
+        combined: Optional ``(total_energies, tempo, description)`` computed
+            elsewhere. The MATLAB reference mode uses this, because it combines
+            bands and picks the tempo its own way. By default the bands are
+            standardised and summed here, and the strongest interior peak is
+            picked.
 
     Returns:
         (analysis_png_path, total_png_path, fundamental_tempo)
@@ -84,7 +91,18 @@ def save_plots(
 
     # Aggregate the bands, standardising each so they carry equal weight rather
     # than letting the high-energy low band decide the answer on its own.
-    total_energies = combine_band_energies(per_band_energies)
+    if combined is None:
+        total_energies = combine_band_energies(per_band_energies)
+        # Strongest interior peak, not a boundary argmax -- see
+        # find_fundamental_tempo for why that distinction matters here.
+        fundamental_tempo = find_fundamental_tempo(tempo_range, total_energies)
+        total_title = "Combined Tempo Energies Across All Bands (per-band standardised)"
+        # Not raw energy: each band was standardised before summing, so the unit
+        # is per-band standard deviations above that band's own mean.
+        total_ylabel = "Combined score (sigma)"
+    else:
+        total_energies, fundamental_tempo, total_title = combined
+        total_ylabel = "Energy"
 
     # Figure 1: Original + per-band energies
     fig1 = plt.figure(figsize=(12, 15))
@@ -101,8 +119,7 @@ def save_plots(
     for i, (band, energies) in enumerate(zip(bands, per_band_energies), start=2):
         ax = fig1.add_subplot(len(bands) + 1, 1, i)
         ax.plot(tempo_range, energies)
-        low, high = band
-        ax.set_title(f"Tempo Energies for Band {i - 1}: {low}-{high} Hz")
+        ax.set_title(f"Tempo Energies for Band {i - 1}: {band[0]}-{band[1]} Hz")
         ax.set_xlabel("Tempo (BPM)")
         ax.set_ylabel("Energy")
 
@@ -110,15 +127,10 @@ def save_plots(
     fig2 = plt.figure(figsize=(10, 4))
     ax_total = fig2.add_subplot(1, 1, 1)
     ax_total.plot(tempo_range, total_energies)
-    ax_total.set_title("Combined Tempo Energies Across All Bands (per-band standardised)")
+    ax_total.axvline(fundamental_tempo, color="tab:red", linewidth=0.8, alpha=0.7)
+    ax_total.set_title(f"{total_title}: {fundamental_tempo:.2f} BPM")
     ax_total.set_xlabel("Tempo (BPM)")
-    # Not raw energy any more: each band was standardised before summing, so the
-    # unit is per-band standard deviations above that band's own mean.
-    ax_total.set_ylabel("Combined score (sigma)")
-
-    # Fundamental tempo (strongest interior peak, not a boundary argmax --
-    # see find_fundamental_tempo for why that distinction matters here)
-    fundamental_tempo = find_fundamental_tempo(tempo_range, total_energies)
+    ax_total.set_ylabel(total_ylabel)
 
     # Paths
     base = safe_basename(input_filename)
@@ -139,3 +151,59 @@ def save_plots(
     plt.close(fig2)
 
     return analysis_path, total_path, fundamental_tempo
+
+
+def beat_labels_path(results_dir: str, input_filename: str) -> str:
+    """Where the Audacity label track for ``input_filename`` is written."""
+    return os.path.join(results_dir, f"{safe_basename(input_filename)}_beats.txt")
+
+
+def save_beat_plot(
+    input_filename: str,
+    time_axis: np.ndarray,
+    original_signal: np.ndarray,
+    onset: np.ndarray,
+    onset_rate: float,
+    beat_times: np.ndarray,
+    results_dir: str,
+    window_seconds: float = 12.0,
+) -> str:
+    """
+    Plot the detected beats over a short excerpt so they can be checked by eye.
+
+    The whole track would show hundreds of beats as a solid block, so this draws
+    ``window_seconds`` from the middle of the track. The resonator has settled
+    by then, which the opening seconds are not.
+
+    Returns the path of the saved PNG.
+    """
+    os.makedirs(results_dir, exist_ok=True)
+    duration = time_axis[-1] if time_axis.size else 0.0
+    start = max(0.0, duration / 2 - window_seconds / 2)
+    stop = min(duration, start + window_seconds)
+
+    in_win = (time_axis >= start) & (time_axis <= stop)
+    onset_t = np.arange(onset.size) / float(onset_rate)
+    onset_win = (onset_t >= start) & (onset_t <= stop)
+    beats_win = beat_times[(beat_times >= start) & (beat_times <= stop)]
+
+    fig, (ax_wave, ax_onset) = plt.subplots(2, 1, figsize=(12, 6), sharex=True)
+    fig.suptitle(f"Beats for {os.path.basename(input_filename)} "
+                 f"({beat_times.size} beats, {start:.0f}-{stop:.0f} s shown)", fontsize=14)
+
+    ax_wave.plot(*decimate_for_plot(time_axis[in_win], np.asarray(original_signal, dtype=float)[in_win]),
+                 linewidth=0.5)
+    ax_wave.set_ylabel("Amplitude")
+    ax_onset.plot(onset_t[onset_win], onset[onset_win], linewidth=0.8)
+    ax_onset.set_ylabel("Onset strength")
+    ax_onset.set_xlabel("Time [s]")
+    for ax in (ax_wave, ax_onset):
+        for b in beats_win:
+            ax.axvline(b, color="tab:red", linewidth=0.8, alpha=0.7)
+
+    path = os.path.join(results_dir, f"{safe_basename(input_filename)}_beats.png")
+    fig.tight_layout(rect=[0, 0.03, 1, 0.95])
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    print(f"SAVED: {os.path.abspath(path)}")
+    plt.close(fig)
+    return path
