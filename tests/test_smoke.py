@@ -29,7 +29,7 @@ from comb_filter_module import (  # noqa: E402
 )
 from filterbank_module import create_filterbank, read_audio  # noqa: E402
 from plot_handler import decimate_for_plot  # noqa: E402  (forces the Agg backend)
-from rhythm_detection import analyse_signal, get_scheirer_bands  # noqa: E402
+from rhythm_detection import analyse_signal, decimate_for_analysis, get_scheirer_bands  # noqa: E402
 # pylint: enable=wrong-import-position
 
 # Must match the range rhythm_detection.main() searches.
@@ -265,3 +265,12 @@ def test_bands_stay_below_nyquist():
             assert 0 < lowcut < highcut < fs / 2, f"bad band {(lowcut, highcut)} at fs={fs}"
         # And the filterbank must actually build at that rate.
         create_filterbank(np.zeros(fs, dtype=float), fs, bands)
+
+
+@pytest.mark.parametrize("fs,expected", [(44100, 11025), (48000, 12000), (22050, 11025),
+                                         (16000, 16000), (8000, 8000)])
+def test_decimate_for_analysis_rates(fs, expected):
+    """Largest integer factor that keeps the rate >= 11025 Hz; low rates pass through."""
+    out, rate = decimate_for_analysis(np.zeros(fs), fs)
+    assert rate == expected
+    assert abs(out.size - expected) <= 1

@@ -259,6 +259,19 @@ def test_tempo_line_ignores_unrelated_output():
         assert GUI_functionality.TEMPO_LINE_RE.match(line) is None, line
 
 
+@pytest.mark.parametrize("path", ["/results/pathfinder_beats.txt", "/with spaces/my track_beats.txt"])
+def test_beats_line_round_trips_from_worker_to_gui(path):
+    """Same contract as the TEMPO: line, for the beat count shown next to each tempo."""
+    import GUI_functionality
+    from rhythm_detection import format_beats_line
+
+    match = GUI_functionality.BEATS_LINE_RE.match(format_beats_line(484, path))
+    assert match is not None
+    assert int(match.group("count")) == 484
+    assert match.group("path") == path
+    assert GUI_functionality.TEMPO_LINE_RE.match(format_beats_line(484, path)) is None
+
+
 @pytest.mark.parametrize("mode,colour,expected", [
     ("RGBA", (255, 0, 0, 0), (255, 255, 255)),    # fully transparent -> white
     ("RGBA", (255, 0, 0, 255), (255, 0, 0)),      # opaque -> unchanged
