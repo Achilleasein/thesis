@@ -1,4 +1,11 @@
-"""Audio decoding and the Butterworth filterbank that splits it into bands."""
+"""Audio decoding and the Butterworth filterbank that splits it into bands.
+
+In plain words: this is where the music comes in. ``read_audio`` opens the file
+and turns it into one list of numbers (mono, values between -1 and 1). The
+filters then split that sound into frequency bands, from the deep bass up to
+the treble, so that a kick drum and a hi-hat can be looked at separately
+instead of being mixed together in one signal.
+"""
 import logging
 
 import numpy as np
@@ -21,6 +28,20 @@ def butter_bandpass(lowcut, highcut, fs, order=5):
     return sos
 
 def bandpass_filter(data, lowcut, highcut, fs, order=5):
+    """Keep only the part of ``data`` between ``lowcut`` and ``highcut`` Hz.
+
+    Parameters:
+        data (np.ndarray): Audio samples at ``fs`` Hz.
+        lowcut, highcut (float): Band edges in Hz, both below fs / 2.
+        fs (int): Sampling rate of ``data`` in Hz.
+        order (int): Butterworth order; higher means steeper band edges.
+
+    Returns:
+        np.ndarray: Same length and sample rate as ``data``, containing only the
+        frequencies inside the band (e.g. 1-200 Hz keeps the kick drum and bass).
+
+    Like a graphic equaliser with every slider pulled down except one.
+    """
     sos = butter_bandpass(lowcut, highcut, fs, order=order)
     y = sosfilt(sos, data)
     logger.debug("Applied bandpass filter: low=%.3fHz high=%.3fHz fs=%d order=%d len=%d",

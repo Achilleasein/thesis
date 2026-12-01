@@ -1,5 +1,11 @@
 """Beat positions: Scheirer's resonator phase determination (JASA 1998, Sec. II.C).
 
+In plain words: knowing the tempo (say 120 BPM, one beat every 0.5 s) is not
+the same as knowing *where* the beats fall; that is like knowing a bus comes
+every ten minutes but not at which minute. This module finds the exact times
+of the beats, the moments you would tap your foot, by letting a "swing" tuned
+to the tempo be pushed by the music and watching where its peak lands.
+
 Once the tempo is known, the beat *phase* is read off a comb-filter resonator
 tuned to that tempo. The resonator
 
@@ -80,6 +86,19 @@ def combine_band_onsets(per_band_onsets):
 def run_resonator(x, period, alpha):
     """Run the comb resonator ``y[t] = alpha*y[t-period] + (1-alpha)*x[t]`` over x.
 
+    Parameters:
+        x (np.ndarray): Input signal (the combined onset strength).
+        period (int): Delay of the feedback loop, in samples (one beat).
+        alpha (float): Feedback gain between 0 and 1; closer to 1 means a
+            longer memory.
+
+    Returns:
+        np.ndarray: The resonator output, same length and sample rate as ``x``.
+
+    Each output sample is mostly what came out exactly one beat earlier plus a
+    little of the new input, so onsets that keep arriving one period apart pile
+    up and grow, while onsets at other spacings fade away.
+
     The recursion only reaches back exactly one period, so a whole block of
     ``period`` samples depends only on the block before it. That lets each block
     be computed in one vector operation. The result is identical to the
@@ -100,6 +119,14 @@ def run_resonator(x, period, alpha):
 def track_beats(onset, rate, bpm, half_energy_time=HALF_ENERGY_TIME, hop=ANALYSIS_HOP,
                 tolerance=0.1, min_agreement=0.25, min_spacing=0.5):
     """Beat times (seconds) of an onset-strength signal whose tempo is ``bpm``.
+
+    A resonator with a delay of one beat period runs over the whole signal.
+    Every ``hop`` seconds the last period of its output (its delay line) is
+    inspected, and the position of its peak is taken as a prediction of when
+    the next beat will land. When enough consecutive predictions agree, a beat
+    is placed at their average. Intuitively: a metronome that keeps nudging
+    itself into line with the music, and only commits to a beat once it has
+    made the same guess several times in a row.
 
     Parameters:
         onset (np.ndarray): Combined onset strength, sampled at ``rate`` Hz.
@@ -122,7 +149,8 @@ def track_beats(onset, rate, bpm, half_energy_time=HALF_ENERGY_TIME, hop=ANALYSI
             flip.
 
     Returns:
-        np.ndarray: Sorted beat times in seconds.
+        np.ndarray: Sorted beat times in seconds from the start of ``onset``
+        (empty when the signal is shorter than one beat period).
     """
     onset = np.asarray(onset, dtype=float)
     # Integer delay, as in the paper. At 200 Hz this is at most 0.75% off the

@@ -1,5 +1,11 @@
 """Score tempo and beat detectors against tracks with published BPMs.
 
+In plain words: this is the report card. It runs a detector on a folder of
+songs whose correct tempo is known, compares each answer with the truth, and
+prints the share it got right. Getting "half" or "double" the tempo is counted
+separately, because it is a different kind of mistake from a wrong rhythm.
+If hand-tapped beat times exist, it also scores the beat positions.
+
     python evaluate.py                         # default pipeline, ../../music_files/eval/
     python evaluate.py --detector matlab       # the strict MATLAB reference
     python evaluate.py --detector librosa      # librosa.beat.beat_track, for comparison

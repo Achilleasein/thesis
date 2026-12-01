@@ -1,6 +1,14 @@
 # comb_filter_module.py
 
-"""Comb-filter tempo estimation: energy of a signal against a bank of combs."""
+"""Comb-filter tempo estimation: energy of a signal against a bank of combs.
+
+In plain words: this is where the tempo is decided. Think of pushing a child on
+a swing: push in time with the swing and it goes higher and higher, push at the
+wrong moments and it barely moves. For every candidate tempo (60 to 240 BPM),
+this module asks how strongly the onset spikes would "push the swing" if they
+arrived at that speed, then combines the six bands' answers and picks the
+tempo that resonates best.
+"""
 import logging
 
 import numpy as np
@@ -41,7 +49,7 @@ def combine_band_energies(per_band_energies):
     """
     Sums per-band tempo-energy curves after standardising each one.
 
-    Raw band energies differ by orders of magnitude -- at 44.1 kHz the 1-200 Hz
+    Raw band energies differ by orders of magnitude -- when this was measured at 44.1 kHz the 1-200 Hz
     band carries roughly 60x the energy of the 3200-5000 Hz band -- so a plain
     sum is in effect the lowest band's opinion alone, and the filterbank's other
     five votes are lost in the rounding. That defeats the point of splitting the
@@ -59,7 +67,12 @@ def combine_band_energies(per_band_energies):
             the same length and on the same tempo grid.
 
     Returns:
-        np.ndarray: The combined curve, in units of per-band standard deviations.
+        np.ndarray: The combined curve, in units of per-band standard deviations,
+        one value per tempo on the same grid. Flat or non-finite bands are skipped.
+
+    Like a panel of six judges who each score on their own scale: converting
+    every judge's scores to "how far above my own average" before adding them
+    up stops the loudest judge from deciding alone.
     """
     curves = [np.asarray(e, dtype=float) for e in per_band_energies]
     if not curves:
@@ -100,6 +113,9 @@ def find_fundamental_tempo(tempos, energies):
     Returns:
         float: Tempo in BPM of the strongest interior peak, falling back to the
         global maximum when the curve has no interior peak at all.
+
+    In other words: pick the highest hilltop, but not a point that is only high
+    because the curve runs off the edge of the chart there.
     """
     tempos = np.asarray(tempos, dtype=float)
     energies = np.asarray(energies, dtype=float)
@@ -237,6 +253,21 @@ def analyze_tempo(signal, fs, tempos, num_impulses=3):
 def onset_autocorrelation(signal, max_lag):
     """Linear (non-circular) autocorrelation of a mean-removed onset signal, lags 0..max_lag.
 
+    Parameters:
+        signal (np.ndarray): One band's onset signal (diff_rect output), e.g.
+            sampled at 1 kHz in the default pipeline.
+        max_lag (int): Largest shift to compute, in samples (16 000 = 16 s at
+            1 kHz in the default pipeline). Clipped to the signal length.
+
+    Returns:
+        np.ndarray: ``max_lag + 1`` values; entry ``m`` is the sum of
+        ``x[n] * x[n + m]`` over the mean-removed signal ``x``, i.e. a lag in
+        samples at the signal's own rate. Unnormalised (entry 0 is not 1).
+
+    Intuitively: slide a copy of the signal over itself; entry ``m`` is large
+    when the spikes line up again after a shift of ``m`` samples, i.e. when
+    the music tends to repeat with that spacing.
+
     Removing the mean matches analyze_tempo's dropped DC bin: a half-wave
     rectified onset signal is non-negative, so without this every lag sits on
     the same large pedestal and the periodic structure is a small ripple on it.
@@ -292,7 +323,14 @@ def resonator_energies(autocorr, rate, tempos, half_energy_time=1.5):
         half_energy_time (float): Resonator memory in seconds (paper: 1.5-2 s).
 
     Returns:
-        np.ndarray: One score per tempo.
+        np.ndarray: One score per tempo, same length as ``tempos``. It is a
+        weighted average of autocorrelation values, so it has the units of
+        ``autocorr`` and is only meaningful relative to the other tempos
+        (combine_band_energies standardises it anyway).
+
+    Intuitively: for each tempo, "if the beat really came every T seconds, how
+    much do the onsets agree with themselves one, two, three ... beats later?",
+    with recent beats counting more than distant ones.
     """
     r = np.asarray(autocorr, dtype=float)
     periods = rate * 60.0 / np.asarray(tempos, dtype=float)  # samples, fractional

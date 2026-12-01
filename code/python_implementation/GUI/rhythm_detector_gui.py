@@ -24,8 +24,8 @@ AUDIO_EXTENSIONS = (".mp3", ".wav", ".flac", ".ogg", ".m4a")
 def run_worker(argv: list[str]) -> int:
     """Run the analysis pipeline in-process and return its exit code.
 
-    The GUI parses the worker's stdout line by line (the ``TEMPO:`` and
-    ``SAVED:`` lines), so the streams are switched to line buffering: a frozen
+    The GUI parses the worker's stdout line by line (the ``TEMPO:``, ``BEATS:``,
+    ``METER:`` and ``PLOTDATA:`` lines), so the streams are switched to line buffering: a frozen
     build has no ``-u`` flag to pass, and block-buffered output would only reach
     the window when the process exited.
     """

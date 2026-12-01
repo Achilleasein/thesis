@@ -1,5 +1,9 @@
 """Colours that keep their contrast in both light and dark window themes.
 
+In plain words: this picks the colours for text and plots. It checks whether
+the window background is light or dark and returns a matching set of colours,
+so that nothing ends up dark blue on black or pale grey on white.
+
 Tk on macOS follows the system appearance, so the window background can be
 near-white or near-black. The navy and dark red the GUI used everywhere are
 fine on white and nearly invisible on black. Every colour the GUI and the

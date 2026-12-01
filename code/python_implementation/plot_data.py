@@ -1,5 +1,11 @@
 """The numbers behind the analysis plots, handed from the worker to the GUI.
 
+In plain words: the analysis and the window run as two separate programs, so
+they cannot share memory. After analysing a track, the worker saves every
+array the plots need (waveform, tempo scores, onsets, beats, bar starts) into
+one compressed ``.npz`` file; the GUI loads that file and draws from it.
+This module is the shared definition of that file, both writing and reading.
+
 The worker runs in its own process, so the GUI cannot be passed figures, only
 files. It used to be passed finished PNGs, which the GUI could only show as
 pictures. Now the worker also writes the arrays the plots are made of to an

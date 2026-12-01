@@ -1,5 +1,12 @@
 """Beats-per-bar estimate from the tracked beats and the per-band onsets.
 
+In plain words: once the beats are known, this module guesses how they group
+into bars, e.g. "ONE two three four" (4/4) versus "ONE two three" (a waltz,
+3/4). It looks at how strongly each band is hit on every beat and tries bar
+lengths of 2, 3, 4, 5, 6, 7 and 9: the right one is the length at which the
+same accent pattern (kick on one, snare on two and four, ...) keeps coming
+back. This step is an addition of this project; Scheirer's paper stops at beats.
+
 Scheirer's model finds the tempo and the beat positions; it says nothing about
 how the beats group into bars. This module adds that grouping on top of its
 output, with the same ingredients (the six band onset signals), in the spirit of
@@ -93,8 +100,20 @@ def beat_accents(band_onsets, rate: float, beat_times: np.ndarray,
 def grouping_f(accents: np.ndarray, n: int, bars_per_window: int = BARS_PER_WINDOW):
     """ANOVA F of grouping beats by position k mod n, within windows; plus the best phase.
 
+    Parameters:
+        accents (np.ndarray): (beats x bands) matrix from beat_accents, column
+            0 being the lowest band.
+        n (int): Candidate number of beats per bar.
+        bars_per_window (int): Bars fitted together in each window (8).
+
+    Intuitively: label the beats 1, 2, ..., n, 1, 2, ..., n, ... and ask whether
+    beats with the same label sound alike and beats with different labels sound
+    different. The F value is large when they do and about 1 when the labels
+    are no better than random. It is 0.0 when it cannot be computed (no band
+    columns, or fewer than 2 * n beats).
+
     Returns (F, phase) where phase is the beat index (mod n) with the strongest
-    low-band accent on average, taken as the downbeat: kick drum and bass notes
+    low-band accent summed over the windows, taken as the downbeat: kick drum and bass notes
     land on the first beat of the bar far more often than anywhere else, while
     snares and hi-hats do not mark it (column 0 is the lowest band).
     """
@@ -126,7 +145,26 @@ def grouping_f(accents: np.ndarray, n: int, bars_per_window: int = BARS_PER_WIND
 
 def estimate_meter(band_onsets, rate: float, beat_times: np.ndarray, bpm: float,
                    candidates=CANDIDATES) -> MeterEstimate | None:
-    """Estimate beats per bar; None when there are too few beats to tell."""
+    """Estimate beats per bar; None when there are too few beats to tell.
+
+    Parameters:
+        band_onsets (Sequence[np.ndarray | None]): Each band's onset signal,
+            sampled at ``rate`` (the 200 Hz signals in the default pipeline).
+        rate (float): Sampling rate of ``band_onsets`` in Hz.
+        beat_times (np.ndarray): Beat times in seconds, from track_beats.
+        bpm (float): The detected tempo; sets the expected gap between beats.
+        candidates (Sequence[int]): Bar lengths to try, in beats.
+
+    Returns:
+        MeterEstimate | None: The bar length with the highest grouping_f score,
+        a 0-1 confidence (how far it is ahead of the best candidate that is not
+        a multiple or divisor of it), the times of the bar starts in seconds,
+        and every candidate's score. None if bpm <= 0, no band has onsets, or
+        there are fewer than 4 * max(candidates) beats (36 by default).
+
+    Intuitively: try each way of counting the beats in groups and keep the one
+    whose accent pattern repeats most consistently.
+    """
     if bpm <= 0:
         return None
     beats = regularise_beats(beat_times, 60.0 / bpm)

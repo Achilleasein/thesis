@@ -1,6 +1,13 @@
 # envelope_module.py
 
-"""Amplitude-envelope extraction: rectify, then smooth with a half-Hann window."""
+"""Amplitude-envelope extraction: rectify, then smooth with a half-Hann window.
+
+In plain words: a filtered band still wiggles up and down hundreds of times a
+second, which says nothing about rhythm. This module traces the outline of
+those wiggles, i.e. how loud the band is from moment to moment, the way a
+volume meter's needle moves. A drum hit becomes a quick rise followed by a
+slow fall, which later stages can find easily.
+"""
 import logging
 
 import numpy as np
@@ -11,14 +18,23 @@ logger = logging.getLogger(__name__)
 def get_envelope(signal, fs, window_length=0.4):
     """
     Extracts the envelope of a signal using full-wave rectification and convolution with a Hanning window.
-    
+
+    The signal is made non-negative (absolute value), then smoothed with the
+    decaying half of a Hann window. Only half the window is used, so with the
+    default 0.4 s the smoothing actually spans 0.2 s.
+
     Parameters:
-        signal (np.ndarray): The input signal.
+        signal (np.ndarray): The input signal, normally one filterbank band.
         fs (int): Sampling frequency of the signal.
-        window_length (float): Length of the Hanning window in seconds.
-        
+        window_length (float): Length of the full Hanning window in seconds;
+            half of it is used.
+
     Returns:
-        np.ndarray: The envelope of the input signal.
+        np.ndarray: The envelope of the input signal, same length and sample
+        rate as ``signal``, always >= 0, in the same amplitude units.
+
+    Intuitively: how loud this band is at each instant, with the fast
+    vibrations of the sound itself smoothed away.
     """
     signal = np.asarray(signal)
     n = signal.size

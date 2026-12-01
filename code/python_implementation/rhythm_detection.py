@@ -1,5 +1,11 @@
 """Command-line entry point for the filterbank-based rhythm detector.
 
+In plain words: this is the conductor. It takes the audio files you name, runs
+every stage of the analysis in order (bands, loudness outline, onsets, tempo,
+beats, bars) by calling the other modules, and prints the results as short,
+fixed-format lines (``TEMPO:``, ``BEATS:``, ``METER:``, ``PLOTDATA:``) that the
+GUI reads. ``analyse_signal`` is the whole pipeline in one function.
+
 Decodes each input file, splits it into frequency bands, extracts an onset
 signal per band and scores it against a bank of comb filters, then writes the
 analysis plots and reports the detected fundamental tempo.

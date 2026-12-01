@@ -6,6 +6,12 @@ Filterbank-based musical beat and tempo detection, following the Scheirer /
 
 ## How it works
 
+New to signal processing? Start with the plain-language guide,
+[`code/python_implementation/README.md`](code/python_implementation/README.md):
+every stage explained in everyday words, a pipeline diagram and a glossary.
+The thesis text (`writing/thesis.md`, in Greek) has a "Με απλά λόγια" box
+after each technical section and a glossary in Appendix A.
+
 The pipeline runs once per input file:
 
 | Stage | Module | What it does |

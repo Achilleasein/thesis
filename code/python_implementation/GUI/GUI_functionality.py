@@ -1,5 +1,11 @@
 """Tk controller for the Rhythm Detector: widgets, log streaming and results.
 
+In plain words: this is the main window and everything its buttons do. It lets
+you pick tracks and a method, starts the analysis as a separate program (so the
+window stays responsive), shows that program's log as it runs, and watches the
+log for the result lines (TEMPO:, BEATS:, METER:, PLOTDATA:) to fill in the
+tempo panel and open a plot tab per track.
+
 The module name keeps the capitalised form of its GUI/ package directory rather
 than snake_case, so the naming check is suppressed for this file alone.
 """
@@ -232,8 +238,8 @@ class GUIController:
 
     def _drain_log_queue(self) -> None:
         # Runs on the Tk main thread (driven by root.after), so it is safe to
-        # touch widgets here -- including the tempo readout and the images
-        # announced by the worker's "TEMPO:" and "SAVED:" lines.
+        # touch widgets here -- including the tempo readout and the plot tabs
+        # announced by the worker's TEMPO:/BEATS:/METER:/PLOTDATA: lines.
         try:
             while True:
                 text, tag = self._log_queue.get_nowait()

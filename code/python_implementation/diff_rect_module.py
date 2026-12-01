@@ -1,6 +1,12 @@
 # diff_rect_module.py
 
-"""Time differentiation plus half-wave rectification: the onset detector."""
+"""Time differentiation plus half-wave rectification: the onset detector.
+
+In plain words: rhythm is about when sounds *start*, not how loud they are
+overall. This module looks at how much the loudness went up from one sample to
+the next and throws away every moment where it went down or stayed the same.
+What is left is a spike at each note or drum hit, and silence in between.
+"""
 import logging
 
 import numpy as np
@@ -18,7 +24,12 @@ def diff_rect(signal):
         signal (np.ndarray): The input signal (envelope).
 
     Returns:
-        np.ndarray: The differentiated and half-wave rectified signal.
+        np.ndarray: The differentiated and half-wave rectified signal: same
+        length and sample rate as ``signal``, never negative. Each value is how
+        much the envelope rose since the previous sample (0 where it fell).
+
+    For example, an envelope [0, 0, 5, 4, 3, 8] becomes [0, 0, 5, 0, 0, 5]:
+    two onsets, at the two jumps.
     """
     signal = np.asarray(signal)
     logger.debug("diff_rect: start (len=%d)", signal.size)

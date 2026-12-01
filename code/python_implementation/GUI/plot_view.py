@@ -1,5 +1,10 @@
 """Live, interactive analysis plots inside the Tk window.
 
+In plain words: this draws the charts in each track's Results tab: the tempo
+score curve, the beats over the onset signal, the six per-band curves and the
+waveform. It reads the numbers from the worker's ``.npz`` file (plot_data.py)
+and draws them with matplotlib inside the window, so you can zoom and pan.
+
 The worker writes the numbers behind each plot (plot_data.write_plot_data); this
 module draws them with matplotlib's Tk canvas instead of showing finished PNGs.
 That keeps the plots in the window's own colours and fonts, and gives them zoom,
