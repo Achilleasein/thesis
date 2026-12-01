@@ -24,18 +24,16 @@ from tkinter import messagebox, scrolledtext, filedialog, ttk
 try:
     from GUI.file_picker import open_file_picker
     from GUI.code_execution import run_rhythm_detection
+    from GUI.palette import palette_for
 except ImportError:
     from file_picker import open_file_picker  # type: ignore
     from code_execution import run_rhythm_detection  # type: ignore
+    from palette import palette_for  # type: ignore
 
 # Must follow code_execution, which is what puts the implementation directory on
 # sys.path -- app_paths lives there, one level up, alongside the worker.
 import app_paths  # pylint: disable=wrong-import-position
 from plot_data import read_plot_data  # pylint: disable=wrong-import-position
-try:
-    from GUI.palette import palette_for
-except ImportError:
-    from palette import palette_for  # type: ignore
 
 # Enqueued once the worker's streams are fully drained, so the UI finalises only
 # after every real output line has been handled.
