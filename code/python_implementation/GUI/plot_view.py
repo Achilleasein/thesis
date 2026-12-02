@@ -30,7 +30,7 @@ BEAT_WINDOW_S = 12.0
 # palette matching the running window (see palette.py), so the plots use the
 # same colours as the log and keep their contrast in dark mode.
 DEFAULT_THEME = {"bg": "#ffffff", "fg": "#222222", "grid": "#d9d9d9", "accent": "#154360",
-                 "mark": "#9B1C1C", "family": ["DejaVu Sans"], "size": 9}
+                 "mark": "#9B1C1C", "muted": "#555555", "family": ["DejaVu Sans"], "size": 9}
 
 
 def theme_from(widget: tk.Misc) -> dict:
@@ -46,7 +46,7 @@ def theme_from(widget: tk.Misc) -> dict:
     wanted = [tkfont.nametofont("TkDefaultFont").actual("family"),
               "Helvetica Neue", "Helvetica", "Segoe UI", "Arial", "DejaVu Sans"]
     family = [f for f in wanted if f in available] or DEFAULT_THEME["family"]
-    return {**DEFAULT_THEME, **{k: colours[k] for k in ("bg", "fg", "grid", "accent", "mark")},
+    return {**DEFAULT_THEME, **{k: colours[k] for k in ("bg", "fg", "grid", "accent", "mark", "muted")},
             "family": family}
 
 
@@ -194,6 +194,12 @@ class TrackPlots(tk.Frame):  # pylint: disable=too-many-ancestors
         toolbar_frame.pack(side=tk.BOTTOM, fill=tk.X)
         self.toolbar = NavigationToolbar2Tk(self.canvas, toolbar_frame, pack_toolbar=False)
         self.toolbar.pack(side=tk.LEFT)
+        # matplotlib's own hover tips are unreadable in macOS dark mode; see tooltip.py.
+        try:
+            from GUI.tooltip import retip_toolbar  # pylint: disable=import-outside-toplevel
+        except ImportError:
+            from tooltip import retip_toolbar  # type: ignore  # pylint: disable=import-outside-toplevel
+        self.tooltips = retip_toolbar(self.toolbar, self.toolbar.toolitems, theme)
         self.canvas.get_tk_widget().pack(fill=tk.BOTH, expand=True)
         self.redraw()
 

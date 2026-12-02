@@ -58,6 +58,7 @@ cd code/python_implementation
 python evaluate.py                       # default pipeline
 python evaluate.py --detector matlab     # the strict MATLAB reference
 python evaluate.py --detector librosa    # needs: pip install -e ".[benchmark]"
+python evaluate.py --agreement           # our beat positions vs librosa's
 ```
 
 Accuracy1 counts estimates within 4% of the published tempo. Accuracy2 also
@@ -79,6 +80,15 @@ librosa makes the opposite level error to ours: it doubles the slow tracks
 ignored) for every track that has a hand-tapped annotation in
 `music_files/eval/beats/`. None are there yet; `music_files/eval/beats/README.md`
 explains how to tap one in Audacity.
+
+Until then, `--agreement` scores our beats against librosa's with the same
+F-measure. That measures agreement between two independent trackers, not
+accuracy. After matching the metrical level (thinning the faster tracker to
+every other beat when one runs at double tempo), the mean F is 0.70 and the
+median 0.80, with 11 of 22 tracks at 0.8 or above. The disagreements are the
+syncopated Latin and swing tracks (F 0.25–0.42), one track where the two
+trackers sit half a beat apart (Overcast, 0.23), and two with a 1–2% tempo
+difference that makes the beats drift apart. Full table in thesis §5.5.
 
 Six of the seven remaining Accuracy1 misses are at half the published tempo
 (e.g. 85 for 170, 100 for 200). That is a choice of metrical level, and the
@@ -141,7 +151,8 @@ method that produced its numbers.
 **Results** has one tab per track, drawn live by matplotlib inside the window
 (`GUI/plot_view.py`) rather than as pictures, so the plots use the window's
 colours, and zoom, pan and the cursor readout work through the toolbar under
-each plot. Each tab switches between four views: **Tempo** (the combined score
+each plot (hover a button for a tooltip; `GUI/tooltip.py` draws them inside the
+window so they stay readable in dark mode). Each tab switches between four views: **Tempo** (the combined score
 with the chosen tempo and its half/double marked), **Beats** (beats over the
 onset signal, bar starts in bold; opens on 12 s mid-track, pan for the rest),
 **Bands** (the six per-band scores) and **Signal** (the waveform). *Save PNG…*
@@ -258,6 +269,10 @@ mirror bin), each noted in the module docstring. It reports tempo only:
 repository. Plots go to `results/matlab/`.
 
 ## Standalone application
+
+The app icon (four beats, the downbeat in red) is drawn by
+`packaging/icon/make_icon.py`, which writes `icon.png` (window), `icon.ico`
+(Windows) and `icon.icns` (macOS); re-run it after changing the design.
 
 `rhythm_detector_gui.spec` builds a self-contained, windowed application with
 PyInstaller — no Python installation needed on the target machine:

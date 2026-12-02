@@ -9,6 +9,7 @@ If hand-tapped beat times exist, it also scores the beat positions.
     python evaluate.py                         # default pipeline, ../../music_files/eval/
     python evaluate.py --detector matlab       # the strict MATLAB reference
     python evaluate.py --detector librosa      # librosa.beat.beat_track, for comparison
+    python evaluate.py --agreement             # our beats against librosa's beats
     python evaluate.py path/to/ground_truth.csv
 
 The CSV needs at least the columns ``filename`` and ``bpm``. Filenames are
@@ -31,6 +32,17 @@ next to the CSV (an Audacity label track; see beats/README.md):
   annotated beat, each annotation matching at most one estimate. Beats in the
   first 5 s are ignored on both sides, as mir_eval does, because trackers are
   still settling there.
+
+Beat agreement (``--agreement``), when there are no hand-tapped beats: the
+same F-measure, but with librosa's beats in place of the annotations. This
+measures how far two independent trackers agree on WHERE the beats are, not
+whether either is right. Two numbers per track:
+
+* F raw: our beats against librosa's, as they are.
+* F level-matched: if one tracker runs at twice the other's tempo (an octave
+  error, Section 5.3 of the thesis), the faster one is thinned to every other
+  beat first, taking whichever of the two phases matches better. This
+  separates "tapping in the same places" from "tapping at the same speed".
 """
 import argparse
 import csv
@@ -120,6 +132,44 @@ def detect_librosa(path: Path):
 DETECTORS = {"default": detect_default, "matlab": detect_matlab, "librosa": detect_librosa}
 
 
+def level_matched_f(est, ref, est_bpm: float, ref_bpm: float) -> float:
+    """Beat F-measure after bringing two trackers to the same metrical level.
+
+    When one tempo is about 2x (or 3x) the other, the faster beat list is
+    thinned to every 2nd (3rd) beat, trying each phase and keeping the best,
+    so an octave error alone does not count as disagreement on beat positions.
+    """
+    est, ref = np.asarray(est, dtype=float), np.asarray(ref, dtype=float)
+    ratio = est_bpm / ref_bpm
+    for factor in (2, 3):
+        if abs(ratio - factor) <= TOLERANCE * factor:
+            return max(beat_f_measure(est[k::factor], ref) for k in range(factor))
+        if abs(1 / ratio - factor) <= TOLERANCE * factor:
+            return max(beat_f_measure(est, ref[k::factor]) for k in range(factor))
+    return beat_f_measure(est, ref)
+
+
+def run_agreement(rows, base_dir: Path) -> int:
+    """Our beats against librosa's, per track and on average."""
+    raw, matched = [], []
+    print(f"{'track':34} {'ours':>7} {'librosa':>7}  {'F raw':>6} {'F level':>7}")
+    for row in rows:
+        path = base_dir / row["filename"]
+        ours_bpm, ours = detect_default(path)
+        lib_bpm, lib = detect_librosa(path)
+        f_raw = beat_f_measure(ours, lib)
+        f_matched = level_matched_f(ours, lib, ours_bpm, lib_bpm)
+        raw.append(f_raw)
+        matched.append(f_matched)
+        print(f"{row['filename'][:34]:34} {ours_bpm:7.2f} {lib_bpm:7.2f}  {f_raw:6.2f} {f_matched:7.2f}",
+              flush=True)
+    print(f"\n{len(rows)} tracks | beat agreement with librosa: F raw mean {np.mean(raw):.2f} "
+          f"median {np.median(raw):.2f} | F level-matched mean {np.mean(matched):.2f} "
+          f"median {np.median(matched):.2f} | tracks with level-matched F >= 0.8: "
+          f"{sum(f >= 0.8 for f in matched)}/{len(rows)}")
+    return 0
+
+
 def _evaluate_track(row, base_dir: Path, detector: str):
     """Run one detector on one CSV row. Returns (estimate, result, tempo error %, beat F)."""
     path = base_dir / row["filename"]
@@ -145,6 +195,8 @@ def main() -> int:
     parser.add_argument("csv", nargs="?", default=str(default_csv))
     parser.add_argument("--detector", choices=sorted(DETECTORS), default="default")
     parser.add_argument("--matlab", action="store_true", help="shorthand for --detector matlab")
+    parser.add_argument("--agreement", action="store_true",
+                        help="compare our beat positions with librosa's (needs librosa)")
     parser.add_argument("-v", "--verbose", action="store_true", help="keep the pipeline's own logging")
     args = parser.parse_args()
     detector = "matlab" if args.matlab else args.detector
@@ -154,6 +206,8 @@ def main() -> int:
     csv_path = Path(args.csv)
     with open(csv_path, newline="", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
+    if args.agreement:
+        return run_agreement(rows, csv_path.parent)
 
     outcomes, f_scores, errors = [], [], []
     print(f"{'track':34} {'true':>7} {'found':>7}  {'result':7} {'beat F':>6}   time")

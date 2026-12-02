@@ -433,7 +433,7 @@ the default. It produces no beats because the MATLAB code places them with
 - **File:** `evaluate.py`. Run from this folder:
   `python evaluate.py` (default), `--detector matlab`, or `--detector librosa`
   (an established tracker, for comparison; needs the optional `benchmark`
-  extra).
+  extra). `--agreement` compares our beat *positions* with librosa's.
 - **Ground truth:** `music_files/eval/ground_truth.csv` (columns `filename`,
   `bpm`), 22 tracks whose tempo is published by their source.
 - **Accuracy1:** the estimate is within 4% of the true tempo (`TOLERANCE`).
@@ -450,6 +450,11 @@ the default. It produces no beats because the MATLAB code places them with
   matching at most one estimate; the first 5 s are ignored. The F-measure
   combines "how many of my beats were right" (precision) and "how many real
   beats did I find" (recall).
+- **Beat agreement** (`--agreement`, `level_matched_f`): the same F-measure
+  with librosa's beats in place of hand-tapped ones. It says whether two
+  different programs tap in the same places, not whether either is right. If
+  one taps twice as fast (every half-beat), every other one of its beats is
+  dropped first, so a speed disagreement is not mistaken for a position one.
 
 ---
 

@@ -390,3 +390,25 @@ def test_palette_text_colours_are_readable(theme, background):
     colours = getattr(palette, theme)
     for key in ("accent", "mark", "muted", "error"):
         assert _contrast(colours[key], background) >= 4.5, (theme, key)
+
+
+def test_toolbar_tooltips_are_ours_and_paired_correctly(hidden_root):
+    """Every toolbar button gets our tooltip, with its own description."""
+    import tkinter as tk
+    from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
+    from matplotlib.figure import Figure
+    from palette import palette_for
+    from tooltip import Tooltip, retip_toolbar
+
+    canvas = FigureCanvasTkAgg(Figure(), master=hidden_root)
+    toolbar = NavigationToolbar2Tk(canvas, hidden_root, pack_toolbar=False)
+    tips = retip_toolbar(toolbar, toolbar.toolitems, palette_for(hidden_root))
+    expected = [tip for name, tip, *_ in toolbar.toolitems if name is not None and tip]
+    assert [t.text for t in tips] == expected
+    assert all(isinstance(t, Tooltip) for t in tips)
+    # Showing draws a plain frame inside the window (no separate pop-up window).
+    tips[0]._show()  # pylint: disable=protected-access
+    assert isinstance(tips[0].window, tk.Frame)
+    assert tips[0].window.winfo_toplevel() is hidden_root
+    tips[0]._hide()  # pylint: disable=protected-access
+    assert tips[0].window is None

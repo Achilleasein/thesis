@@ -47,11 +47,15 @@ for _pkg in ("soundfile", "audioread"):
 datas += [(f'music_files/{_name}', 'music_files')
           for _name in ('pathfinder.mp3', 'celebration.mp3')]
 
+# The window icon, read at startup by app_paths.icon_png(). The .ico/.icns
+# below are the icons of the executable and the .app themselves.
+datas += [('packaging/icon/icon.png', 'packaging/icon')]
+
 # plot_handler is imported inside rhythm_detection.main() to keep matplotlib out
 # of the import path of anything that only needs the analysis helpers; naming it
 # here means the bytecode scan cannot miss it. plot_view and the TkAgg backend
 # draw the live plots in the results tabs and are also imported on first use.
-hiddenimports += ['plot_handler', 'plot_view', 'matplotlib.backends.backend_tkagg']
+hiddenimports += ['plot_handler', 'plot_view', 'tooltip', 'matplotlib.backends.backend_tkagg']
 
 a = Analysis(
     ['code/python_implementation/GUI/rhythm_detector_gui.py'],
@@ -93,6 +97,7 @@ exe = EXE(
     # there is no Developer ID certificate to name here.
     codesign_identity=None,
     entitlements_file=None,
+    icon='packaging/icon/icon.ico',   # Windows: Explorer and taskbar
 )
 
 # macOS only -- ignored by PyInstaller on other platforms. Double-clicking a bare
@@ -101,7 +106,7 @@ exe = EXE(
 app = BUNDLE(
     exe,
     name=BUNDLE_NAME,
-    icon=None,
+    icon='packaging/icon/icon.icns',  # macOS: Finder and Dock
     bundle_identifier='com.github.achilleasein.rhythmdetector',
     info_plist={
         'CFBundleName': 'Rhythm Detector',

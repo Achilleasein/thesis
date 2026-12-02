@@ -210,9 +210,12 @@ def cmd_test(py: Path, extra: list[str]) -> int:
 
 
 def cmd_lint(py: Path, _extra: list[str]) -> int:
-    """pylint over every tracked .py file, like the CI job (fails on any message)."""
+    """pylint over every .py file, like the CI job (fails on any message)."""
     ensure_tool(py, "pylint", "pylint")
-    files = subprocess.run(["git", "ls-files", "*.py"], cwd=str(REPO_ROOT),
+    # Tracked files plus new ones not yet committed (but not ignored ones), so a
+    # new module is checked before it reaches CI, where it will be tracked.
+    files = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard", "*.py"],
+                           cwd=str(REPO_ROOT),
                            capture_output=True, text=True, check=True).stdout.split()
     return subprocess.call([str(py), "-m", "pylint", *files], cwd=str(REPO_ROOT))
 

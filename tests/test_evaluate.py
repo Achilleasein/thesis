@@ -7,7 +7,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "code" / "python_implementation"))
 
 # pylint: disable=wrong-import-position
-from evaluate import beat_f_measure, classify, read_beat_labels  # noqa: E402
+from evaluate import beat_f_measure, classify, level_matched_f, read_beat_labels  # noqa: E402
 from beat_tracking_module import write_beat_labels  # noqa: E402
 # pylint: enable=wrong-import-position
 
@@ -45,3 +45,19 @@ def test_audacity_labels_round_trip(tmp_path):
     beats = [5.25, 5.75, 6.25]
     path = write_beat_labels(tmp_path / "t.txt", beats)
     np.testing.assert_allclose(read_beat_labels(path), beats)
+
+
+def test_level_matched_f_forgives_an_octave_error():
+    """Tapping every beat vs every other beat, in the same places, is agreement."""
+    slow = np.arange(5, 65, 1.0)        # 60 BPM
+    fast = np.arange(5, 65, 0.5)        # 120 BPM, includes every slow beat
+    assert beat_f_measure(slow, fast) < 0.7
+    assert level_matched_f(slow, fast, 60.0, 120.0) == 1.0
+    assert level_matched_f(fast, slow, 120.0, 60.0) == 1.0
+
+
+def test_level_matched_f_still_catches_the_offbeat():
+    """Same tempo but half a beat apart: no amount of level matching helps."""
+    on = np.arange(5, 65, 0.5)
+    off = on + 0.25
+    assert level_matched_f(on, off, 120.0, 120.0) == 0.0

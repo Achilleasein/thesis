@@ -51,6 +51,12 @@ def resource_root() -> Path:
     return repo_root()
 
 
+def icon_png() -> Path | None:
+    """The window icon (packaging/icon/icon.png), bundled or from the repository."""
+    path = resource_root() / "packaging" / "icon" / "icon.png"
+    return path if path.is_file() else None
+
+
 def app_dir() -> Path:
     """The directory the *user* sees the application in.
 
