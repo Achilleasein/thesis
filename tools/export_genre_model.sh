@@ -15,8 +15,10 @@ mkdir -p "$WORK"
 if [ ! -x "$WORK/venv/bin/python" ]; then
   python3 -m venv "$WORK/venv"
 fi
-"$WORK/venv/bin/python" -m pip install --quiet --upgrade pip
-"$WORK/venv/bin/python" -m pip install --quiet torch torchlibrosa onnx onnxruntime numpy
+# --no-cache-dir: a pip cache written by another pip version only produces
+# "Cache entry deserialization failed" warnings here.
+"$WORK/venv/bin/python" -m pip install --quiet --no-cache-dir --upgrade pip
+"$WORK/venv/bin/python" -m pip install --quiet --no-cache-dir torch torchlibrosa onnx onnxruntime numpy certifi
 
 # -I: isolated mode, so nothing in the current folder is imported by accident.
 "$WORK/venv/bin/python" -I "$REPO/tools/export_genre_model.py" "$WORK" "$REPO/models/panns_mobilenetv1.onnx"

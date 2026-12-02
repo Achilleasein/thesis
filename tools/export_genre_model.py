@@ -19,6 +19,8 @@ environment with PyTorch so that nothing heavy enters the project. It:
 Usage:  python export_genre_model.py <work_dir> <output.onnx>
 """
 import hashlib
+import shutil
+import ssl
 import sys
 import urllib.request
 from pathlib import Path
@@ -30,11 +32,33 @@ WEIGHTS_MD5 = "a419303e1c88aa1b9d2ac3811563d371"
 SAMPLE_RATE = 32000
 
 
+def _https_context() -> ssl.SSLContext:
+    """Certificate checking that also works with the python.org macOS Python.
+
+    That build ships without the system's root certificates (it expects the
+    user to run "Install Certificates.command"), so verification fails. The
+    certifi bundle, installed in the export environment, fills the gap.
+    """
+    try:
+        import certifi  # pylint: disable=import-outside-toplevel
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        return ssl.create_default_context()
+
+
 def fetch(url: str, target: Path) -> Path:
-    """Download once; reuse the file on later runs."""
+    """Download once and reuse the file on later runs.
+
+    Written to a temporary name and renamed only when complete, so an
+    interrupted download is never mistaken for a finished one.
+    """
     if not target.is_file():
         print(f"downloading {url}")
-        urllib.request.urlretrieve(url, target)  # noqa: S310 (fixed https URLs)
+        partial = target.with_name(target.name + ".part")
+        with urllib.request.urlopen(url, context=_https_context(), timeout=120) as response, \
+                open(partial, "wb") as out:  # noqa: S310 (fixed https URLs)
+            shutil.copyfileobj(response, out)
+        partial.replace(target)
     return target
 
 
