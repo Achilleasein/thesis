@@ -462,7 +462,7 @@ the default. It produces no beats because the MATLAB code places them with
 
 Everything above is about *what the code computes*. This section is about how
 it gets from this folder onto someone else's computer, and how we know a change
-did not break it. The thesis covers the same ground in sections 4.10 and 4.11.
+did not break it. The thesis covers the same ground in sections 5.10 and 5.11.
 
 ### Three ways to run the same code
 

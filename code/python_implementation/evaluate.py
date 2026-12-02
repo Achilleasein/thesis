@@ -40,7 +40,7 @@ whether either is right. Two numbers per track:
 
 * F raw: our beats against librosa's, as they are.
 * F level-matched: if one tracker runs at twice the other's tempo (an octave
-  error, Section 5.3 of the thesis), the faster one is thinned to every other
+  error, Section 7.3 of the thesis), the faster one is thinned to every other
   beat first, taking whichever of the two phases matches better. This
   separates "tapping in the same places" from "tapping at the same speed".
 """

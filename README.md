@@ -88,7 +88,7 @@ every other beat when one runs at double tempo), the mean F is 0.70 and the
 median 0.80, with 11 of 22 tracks at 0.8 or above. The disagreements are the
 syncopated Latin and swing tracks (F 0.25–0.42), one track where the two
 trackers sit half a beat apart (Overcast, 0.23), and two with a 1–2% tempo
-difference that makes the beats drift apart. Full table in thesis §5.5.
+difference that makes the beats drift apart. Full table in thesis §7.5; the full comparison with librosa is §7.10.
 
 Six of the seven remaining Accuracy1 misses are at half the published tempo
 (e.g. 85 for 170, 100 for 200). That is a choice of metrical level, and the
@@ -404,7 +404,7 @@ pylint fails the job on any message, even when the printed score rounds to
 10.00/10, so read the messages rather than the score. The plain-language
 version of this section is in
 [`code/python_implementation/README.md`](code/python_implementation/README.md#7-how-the-app-is-built-tested-and-shipped),
-and the thesis covers it in §4.10–4.11.
+and the thesis covers it in §5.10–5.11.
 
 # Notes:
 Detecting beat from a song with drums is easy, will do it with fitlerbank
