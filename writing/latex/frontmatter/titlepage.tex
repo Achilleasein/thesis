@@ -1,16 +1,30 @@
-% Title page. The details come from the \thesis... commands at the top of
-% main.tex; change them there, not here. If the department provides its own
-% title page (often a Word/PDF form), replace this file's contents with
-% \includepdf from the pdfpages package.
+% Title page, laid out as the CEID thesis regulation asks: University and
+% Department logos, degree title, thesis title, student's and supervisor's
+% full names. The details come from the \thesis... commands at the top of
+% main.tex; change them there, not here.
+%
+% Logos: put the official files in logos/ as upatras.pdf (or .png) and
+% ceid.pdf (or .png). Until they are there, an empty frame marks the spot,
+% so the page still compiles.
+\newcommand{\coverlogo}[1]{%
+  \IfFileExists{logos/#1.pdf}{\includegraphics[height=2.2cm]{logos/#1.pdf}}{%
+  \IfFileExists{logos/#1.png}{\includegraphics[height=2.2cm]{logos/#1.png}}{%
+  \fbox{\parbox[c][2cm][c]{2.6cm}{\centering\scriptsize λογότυπο\\\texttt{logos/#1}}}}}}
+
 \begin{titlepage}
   \centering
+  \coverlogo{upatras}\hfill\coverlogo{ceid}\par
+  \vspace{0.5cm}
+  {\small\scshape \thesiscountry\par}
   {\large\scshape \thesisuniversity\par}
-  \vspace{0.3cm}
+  \vspace{0.2cm}
   {\normalsize \thesisschool\par}
   {\normalsize \thesisdepartment\par}
-  \vspace{3cm}
+  \vspace{1.3cm}
   {\Large \thesistype\par}
-  \vspace{1cm}
+  \vspace{0.2cm}
+  {\small \thesisdegree\par}
+  \vspace{0.7cm}
   {\color{accent}\rule{\linewidth}{0.8pt}\par}
   \vspace{0.4cm}
   {\LARGE\bfseries \thesistitle\par}
@@ -18,11 +32,11 @@
   {\color{accent}\rule{\linewidth}{0.8pt}\par}
   \vspace{0.6cm}
   {\large\itshape\foreignlanguage{english}{\thesistitleen}\par}
-  \vspace{2.5cm}
+  \vspace{1.2cm}
   {\large \thesisauthor\par}
   {\normalsize Α.Μ.\ \thesisid\par}
   \vfill
   {\normalsize\textbf{Επιβλέπων:} \thesissupervisor\par}
-  \vspace{1.5cm}
+  \vspace{0.8cm}
   {\normalsize \thesisplace, \thesisdate\par}
 \end{titlepage}
