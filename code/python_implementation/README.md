@@ -453,7 +453,121 @@ the default. It produces no beats because the MATLAB code places them with
 
 ---
 
-## 7. Glossary
+## 7. How the app is built, tested and shipped
+
+Everything above is about *what the code computes*. This section is about how
+it gets from this folder onto someone else's computer, and how we know a change
+did not break it. The thesis covers the same ground in sections 4.10 and 4.11.
+
+### Three ways to run the same code
+
+| Way | Who it is for | What you need |
+| --- | --- | --- |
+| The downloaded app (`RhythmDetector`) | anyone | nothing; unzip and double-click |
+| `python run.py` (repository root) | developers | Python 3.10+ with Tk |
+| `python rhythm_detection.py song.mp3` (this folder) | experiments | Python 3.10+ and `requirements.txt` |
+
+`run.py` makes a private Python folder (`.venv`) for this project, installs the
+libraries into it, checks that Tk (the window toolkit) is there, and opens the
+window. If Tk is missing it prints how to install it on your OS.
+
+### The downloaded app: one file, two jobs
+
+The app is made with **PyInstaller** (settings: `rhythm_detector_gui.spec` at
+the repository root). PyInstaller packs Python itself, every library, this
+code and the two sample songs into one file. When you open it, it unpacks
+itself into a temporary folder and starts the window.
+
+Section 4 explained that the window starts the analysis as a separate program.
+Inside the app there is no `rhythm_detection.py` file to start. So the app
+starts *another copy of itself* with the flag `--run-detection`, and that copy
+does the analysis instead of opening a window
+(`GUI/code_execution.py: _worker_command`, `GUI/rhythm_detector_gui.py: main`).
+From the window's point of view nothing changes: it still reads `TEMPO:` lines.
+
+Two other questions have different answers inside the app, and `app_paths.py`
+answers both in one place:
+
+- **Where are the sample songs?** In the repository's `music_files/`, or,
+  inside the app, in the temporary folder (with a `music_files/` folder next to
+  the app as a fallback).
+- **Where do results go?** The temporary folder is deleted when the app closes,
+  so the app writes to a `RhythmDetector` folder in your home directory.
+
+Some modules are only imported when first needed (the plotting ones).
+PyInstaller finds modules by reading `import` lines, so it could miss those;
+they are named by hand in `hiddenimports` in the spec. If one were missing, the
+window would open fine and every analysis would fail. The normal tests cannot
+see that; only running the finished app can (next section).
+
+macOS and Windows warn about apps from an unknown publisher. We have no paid
+signing certificate, so each download has a `README-FIRST.txt`
+(`packaging/`) explaining how to open it the first time.
+
+### The robots: GitHub Actions
+
+Two files in `.github/workflows/` tell GitHub to rent fresh computers and run
+checks on every change. A red cross next to a commit on GitHub means one of
+them failed; click it to see which step and why.
+
+**`ci.yml` (on every pull request and every change to `main`):**
+
+- Runs all 97 tests in `tests/` on 3 operating systems x 4 Python versions =
+  12 computers in parallel. Each takes about a minute.
+- Runs **pylint**, which reads the code without running it and complains about
+  things like unused variables or imports in the wrong order. Its rules are in
+  `pyproject.toml`. Any complaint fails the job, even if the printed score
+  rounds to 10.00/10: always look at the messages, not the score.
+
+| Test file | What it protects |
+| --- | --- |
+| `test_smoke.py` | the whole pipeline on fake signals of known tempo and on the sample songs |
+| `test_gui_smoke.py` | the window: method toggle, reading worker lines, drawing every plot, colour contrast |
+| `test_packaging.py` | file locations and process start-up, both from source and as the app |
+| `test_meter.py` | time-signature estimation on fake drum patterns with 3, 4, 5, 7, 9 beats |
+| `test_beats.py` | beat positions |
+| `test_matlab_reference.py` | that the MATLAB port keeps the MATLAB code's quirks |
+| `test_evaluate.py` | the accuracy formulas |
+
+Run them yourself with `python -m pytest` from the repository root, and pylint
+with `pylint $(git ls-files '*.py')`.
+
+**`build-executables.yml` (on every change to `main`, and on version tags):**
+
+1. One computer per OS, because PyInstaller can only build for the OS it runs on.
+2. Install Python 3.12 and the libraries; check that Tk loads.
+3. Build the app; on macOS, give it a free "ad-hoc" signature so Apple Silicon
+   Macs agree to run it at all.
+4. **Run the finished app** on a sample song three times (default method,
+   `--matlab`, and the GUI's `--no-png`) and check the output contains
+   `TEMPO:`, `BEATS:`, `METER:` and `PLOTDATA:` as expected. This is the only
+   check that tests the app the way a user gets it.
+5. Zip it with the sample songs and the README-FIRST (on macOS with `ditto`,
+   because plain `zip` breaks the `.app` and its signature).
+6. Upload the zip; it can be downloaded from the run's page on GitHub.
+
+If the run was started by a version tag, a last job attaches the three zips to
+a **GitHub Release**. To make one:
+
+```
+git switch main && git pull
+git tag v0.3.0
+git push origin v0.3.0
+```
+
+### The life of a change
+
+```
+branch -> pull request -> CI (12 x tests + pylint) -> merge into main
+       -> CI again + build the 3 apps -> (tag vX.Y.Z) -> Release with 3 zips
+```
+
+Merge only when every check on the pull request is green. If `main` goes red
+after a merge anyway, the failing step's log names the file and line.
+
+---
+
+## 8. Glossary
 
 - **Sample rate:** how many numbers per second describe the sound (44 100 Hz on
   a CD). It can only describe frequencies up to half of itself.
@@ -498,7 +612,7 @@ the default. It produces no beats because the MATLAB code places them with
 
 ---
 
-## 8. Where do I start reading?
+## 9. Where do I start reading?
 
 1. `rhythm_detection.py`: `analyse_signal` is the whole pipeline in about fifty
    lines; read it first to see the order of the calls. Then `main` and
