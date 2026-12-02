@@ -13,3 +13,7 @@
 # samples above stay in plain git, because CI tests and the PyInstaller builds
 # read them, and actions/checkout does not fetch LFS files by default.
 music_files/eval/*.mp3 filter=lfs diff=lfs merge=lfs -text
+
+# The genre network (see models/README.md): binary, ~24 MB, plain git (CI and the
+# PyInstaller build need it, and actions/checkout does not fetch LFS files).
+*.onnx binary

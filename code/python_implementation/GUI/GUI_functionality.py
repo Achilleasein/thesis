@@ -53,6 +53,7 @@ METER_LINE_RE = re.compile(r"^\s*METER:\s*(?P<beats>[0-9]+)\s+(?P<signature>.+?)
                            re.IGNORECASE)
 # rhythm_detection.format_genre_line is the producer: "Rock music 0.64 | Pop music 0.31".
 GENRE_LINE_RE = re.compile(r"^\s*GENRE:\s*(?P<name>[^|]+?)\s+(?P<score>[0-9.]+)\s*(?:\||$)", re.IGNORECASE)
+GENRE_UNCLEAR_BELOW = 0.10
 PLOTDATA_LINE_RE = re.compile(r"^\s*PLOTDATA:\s*(?P<path>.+\.npz)\s*$", re.IGNORECASE)
 # Always passed: the GUI draws the plots itself from the PLOTDATA: files.
 WORKER_OPTIONS = ("--no-png",)
@@ -309,8 +310,13 @@ class GUIController:
         name = match.group("name").strip()
         # AudioSet labels end in "music" ("Rock music"); the row has little room.
         short = name[:-len(" music")] if name.lower().endswith(" music") else name
-        tk.Label(row, text=f"{short} ({float(match.group('score')):.0%})", anchor="e",
-                 fg=self.colors["muted"]).pack(side=tk.RIGHT, padx=(0, 12))
+        score = float(match.group("score"))
+        text = f"{short} ({score:.0%})"
+        # Below this the network is not really naming a genre (e.g. production
+        # music it has no class for); say so rather than present a guess.
+        if score < GENRE_UNCLEAR_BELOW:
+            text += ", unclear"
+        tk.Label(row, text=text, anchor="e", fg=self.colors["muted"]).pack(side=tk.RIGHT, padx=(0, 12))
 
     def _maybe_show_plot(self, line: str) -> None:
         """Draw a track's plots in a new results tab once the worker announces its data."""

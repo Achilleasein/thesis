@@ -989,7 +989,7 @@ S_{\text{tot}}(\theta) = \sum_{k} \frac{S_k(\theta) - \mu_k}{\sigma_k}
 
 ### 8.1 Το προεκπαιδευμένο δίκτυο
 
-Η εφαρμογή χρησιμοποιεί το δίκτυο **PANNs MobileNetV1** (Kong et al. 2020) [34]. Το δίκτυο εκπαιδεύτηκε στο **AudioSet** της Google (Gemmeke et al. 2017) [35], περίπου δύο εκατομμύρια αποσπάσματα 10 s από το YouTube, χαρακτηρισμένα από ανθρώπους με 527 κατηγορίες ήχων. Περίπου πενήντα από αυτές είναι μουσικά είδη: Rock, Jazz, Salsa, Techno, Flamenco, Reggae κ.ά. Η επιλογή του συγκεκριμένου δικτύου έγινε για πρακτικούς λόγους: είναι μικρό (περίπου 17 MB), διανέμεται με άδεια που επιτρέπει την αναδιανομή (κώδικας MIT, βάρη CC BY 4.0), και λειτουργεί σε οποιονδήποτε υπολογιστή χωρίς κάρτα γραφικών.
+Η εφαρμογή χρησιμοποιεί το δίκτυο **PANNs MobileNetV1** (Kong et al. 2020) [34]. Το δίκτυο εκπαιδεύτηκε στο **AudioSet** της Google (Gemmeke et al. 2017) [35], περίπου δύο εκατομμύρια αποσπάσματα 10 s από το YouTube, χαρακτηρισμένα από ανθρώπους με 527 κατηγορίες ήχων. Περίπου πενήντα από αυτές είναι μουσικά είδη: Rock, Jazz, Salsa, Techno, Flamenco, Reggae κ.ά. Η επιλογή του συγκεκριμένου δικτύου έγινε για πρακτικούς λόγους: είναι μικρό (23,6 MB), διανέμεται με άδεια που επιτρέπει την αναδιανομή (κώδικας MIT, βάρη CC BY 4.0), και λειτουργεί σε οποιονδήποτε υπολογιστή χωρίς κάρτα γραφικών.
 
 Το δίκτυο δέχεται ήχο στα 32 kHz. Τον μετατρέπει εσωτερικά σε φασματογράφημα mel, όπως η librosa στο Κεφάλαιο 6, και τον περνά από ένα συνελικτικό νευρωνικό δίκτυο (CNN). Δίνει δύο εξόδους:
 
@@ -1044,7 +1044,41 @@ S_{\text{tot}}(\theta) = \sum_{k} \frac{S_k(\theta) - \mu_k}{\sigma_k}
 
 Στο σύνολο αξιολόγησης του Κεφαλαίου 7 κάθε κομμάτι συνοδεύεται από το είδος που δηλώνει η πηγή του (rock, latin, jazz, funk, electronic κ.λπ.). Η σύγκριση με το ισχυρότερο είδος του δικτύου (`python genre_experiment.py eval22`) δείχνει πού συμφωνεί το δίκτυο με την περιγραφή του συνθέτη και πού όχι. Ιδιαίτερο ενδιαφέρον έχουν τα συγκοπτόμενα λάτιν κομμάτια, όπου η παρούσα υλοποίηση δυσκολεύεται στα beats (Ενότητα 7.10). Η αναγνώριση του είδους τους θα μπορούσε στο μέλλον να ενεργοποιεί μια διαφορετική ρύθμιση του εντοπισμού beats.
 
-`[ΕΚΚΡΕΜΕΙ: πίνακας είδους πηγής έναντι είδους δικτύου για τα 22 κομμάτια]`
+**Πίνακας 8.1.** Το είδος που δηλώνει η πηγή και τα δύο ισχυρότερα είδη του δικτύου (βαθμολογία 0–1) για τα 22 κομμάτια. ✓: το ισχυρότερο είδος ανήκει στην ίδια οικογένεια με το είδος της πηγής.
+
+| Κομμάτι | Πηγή | Δίκτυο | |
+| --- | --- | --- | --- |
+| Exhilarate | rock | Heavy metal 0,22 · Progressive rock 0,20 | ✓ |
+| Big Rock | rock | Heavy metal 0,17 · Rock music 0,15 | ✓ |
+| Raving Energy | electronic | Electronic music 0,45 · Trance music 0,23 | ✓ |
+| Ouroboros | electronic | Electronic music 0,28 · Dubstep 0,20 | ✓ |
+| Ice Flow | electronic | Electronic music 0,53 · Dubstep 0,41 | ✓ |
+| George Street Shuffle | jazz | Jazz 0,19 · Swing music 0,05 | ✓ |
+| Hot Swing | jazz | Swing music 0,29 · Jazz 0,22 | ✓ |
+| No Frills Salsa | latin | Salsa music 0,57 · Music of Latin America 0,24 | ✓ |
+| Arroz Con Pollo | latin | Salsa music 0,05 · Folk music 0,05 | ✓ |
+| Whiskey on the Mississippi | blues | Blues 0,09 · Psychedelic rock 0,04 | ✓ |
+| Teddy Bear Waltz | orchestral | Classical music 0,03 · Traditional music 0,01 | ✓ |
+| Heroic Age | orchestral | Classical music 0,09 · Jazz 0,02 | ✓ |
+| Immersed | ambient | New-age music 0,42 · Ambient music 0,18 | ✓ |
+| Overcast | disco | Funk 0,09 · Soul music 0,06 | |
+| Funkorama | funk | Electronic music 0,23 · House music 0,09 | |
+| Private Eye | funk | Swing music 0,16 · Salsa music 0,05 | |
+| Vicious | hip-hop | Electronic music 0,51 · Techno 0,15 | |
+| Griphop | hip-hop | Electronic music 0,14 · Techno 0,06 | |
+| Modern Jazz Samba | latin | Jazz 0,12 · Blues 0,05 | |
+| Bossa Antigua | latin | Jazz 0,18 · Blues 0,03 | |
+| Mandeville | reggae | Funk 0,10 · Psychedelic rock 0,04 | |
+| Undaunted | cinematic | Electronic music 0,02 · Techno 0,01 | |
+
+Το ισχυρότερο είδος του δικτύου ανήκει στην ίδια οικογένεια με το είδος της πηγής σε 13 από τα 22 κομμάτια. Οι αποκλίσεις είναι κατά κανόνα μουσικά εύλογες:
+
+- Τα δύο **hip-hop** κομμάτια είναι οργανικά beats χωρίς φωνή (rap), και το δίκτυο τα κατατάσσει στην ηλεκτρονική μουσική, όπου ανήκει και η παραγωγή τους.
+- Η **bossa nova** και η **samba** των Bossa Antigua και Modern Jazz Samba αναγνωρίζονται ως Jazz. Τα δύο είδη έχουν στενή ιστορική και αρμονική σχέση με την τζαζ, και ο τίτλος του δεύτερου το δηλώνει.
+- Το **disco** Overcast και το **reggae** Mandeville κατατάσσονται στη funk, ένα γειτονικό είδος με παρόμοια ενορχήστρωση.
+- Για το **cinematic** Undaunted το AudioSet δεν έχει αντίστοιχη κατηγορία είδους, και όλες οι βαθμολογίες είναι σχεδόν μηδενικές (≤ 0,02).
+
+Οι βαθμολογίες είναι γενικά χαμηλές (διάμεσος 0,18 για το ισχυρότερο είδος). Υψηλές τιμές εμφανίζονται μόνο όπου το είδος είναι σαφές, όπως στο No Frills Salsa (0,57), στο Ice Flow (0,53) και στο Vicious (0,51). Τα κομμάτια του συνόλου είναι μουσική παραγωγής (production music), γραμμένη ώστε να ταιριάζει σε πολλές χρήσεις, και συχνά δεν ανήκουν καθαρά σε ένα είδος. Η εφαρμογή χαρακτηρίζει γι' αυτό την εκτίμηση «unclear» όταν η ισχυρότερη βαθμολογία είναι κάτω από 0,10, όπως κάνει και για το μέτρο. Τα δύο δείγματα της εφαρμογής, Pathfinder (New-age music 0,04) και Celebration (Country 0,10), είναι οριακές περιπτώσεις του ίδιου φαινομένου. Η εκτίμηση διαρκεί περίπου 0,2 s ανά κομμάτι.
 
 ### 8.5 Περιορισμοί
 
