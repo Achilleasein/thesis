@@ -51,6 +51,12 @@ def resource_root() -> Path:
     return repo_root()
 
 
+def genre_model_path() -> Path | None:
+    """The genre network (models/panns_mobilenetv1.onnx), bundled or from the repository."""
+    path = resource_root() / "models" / "panns_mobilenetv1.onnx"
+    return path if path.is_file() else None
+
+
 def icon_png() -> Path | None:
     """The window icon (packaging/icon/icon.png), bundled or from the repository."""
     path = resource_root() / "packaging" / "icon" / "icon.png"

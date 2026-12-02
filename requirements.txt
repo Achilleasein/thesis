@@ -6,3 +6,5 @@ scipy>=1.15
 matplotlib>=3.10
 soundfile>=0.12
 audioread>=3.0
+# Runs the genre network (models/panns_mobilenetv1.onnx); ~20 MB, no PyTorch.
+onnxruntime>=1.20

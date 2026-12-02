@@ -3,7 +3,7 @@
 In plain words: this is the main window and everything its buttons do. It lets
 you pick tracks and a method, starts the analysis as a separate program (so the
 window stays responsive), shows that program's log as it runs, and watches the
-log for the result lines (TEMPO:, BEATS:, METER:, PLOTDATA:) to fill in the
+log for the result lines (TEMPO:, BEATS:, METER:, GENRE:, PLOTDATA:) to fill in the
 tempo panel and open a plot tab per track.
 
 The module name keeps the capitalised form of its GUI/ package directory rather
@@ -51,6 +51,8 @@ BEATS_LINE_RE = re.compile(r"^\s*BEATS:\s*(?P<count>[0-9]+)\s+(?P<path>.+?)\s*$"
 # rhythm_detection.format_meter_line / format_plotdata_line are the producers.
 METER_LINE_RE = re.compile(r"^\s*METER:\s*(?P<beats>[0-9]+)\s+(?P<signature>.+?)\s+(?P<confidence>[0-9.]+)\s*$",
                            re.IGNORECASE)
+# rhythm_detection.format_genre_line is the producer: "Rock music 0.64 | Pop music 0.31".
+GENRE_LINE_RE = re.compile(r"^\s*GENRE:\s*(?P<name>[^|]+?)\s+(?P<score>[0-9.]+)\s*(?:\||$)", re.IGNORECASE)
 PLOTDATA_LINE_RE = re.compile(r"^\s*PLOTDATA:\s*(?P<path>.+\.npz)\s*$", re.IGNORECASE)
 # Always passed: the GUI draws the plots itself from the PLOTDATA: files.
 WORKER_OPTIONS = ("--no-png",)
@@ -248,6 +250,7 @@ class GUIController:
                 self._maybe_show_tempo(text)
                 self._maybe_show_beats(text)
                 self._maybe_show_meter(text)
+                self._maybe_show_genre(text)
                 self._maybe_show_plot(text)
         except queue.Empty:
             pass
@@ -296,6 +299,18 @@ class GUIController:
         if confidence < 0.3:
             text += ", unclear"
         tk.Label(row, text=text, anchor="e", fg=self.colors["muted"]).pack(side=tk.RIGHT, padx=(0, 12))
+
+    def _maybe_show_genre(self, line: str) -> None:
+        """Add the strongest genre (from the neural network) to the latest tempo row."""
+        match = GENRE_LINE_RE.match(line)
+        row = self._latest_tempo_row() if match else None
+        if row is None:
+            return
+        name = match.group("name").strip()
+        # AudioSet labels end in "music" ("Rock music"); the row has little room.
+        short = name[:-len(" music")] if name.lower().endswith(" music") else name
+        tk.Label(row, text=f"{short} ({float(match.group('score')):.0%})", anchor="e",
+                 fg=self.colors["muted"]).pack(side=tk.RIGHT, padx=(0, 12))
 
     def _maybe_show_plot(self, line: str) -> None:
         """Draw a track's plots in a new results tab once the worker announces its data."""

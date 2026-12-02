@@ -180,6 +180,25 @@ every confident estimate is 4 or "2/4 or 4/4"; synthetic patterns in 3, 4, 5, 7
 and 9 are recovered exactly (`tests/test_meter.py`). Put your own recordings in
 `music_files/local/` (git-ignored; see its README) to try Hadjidakis or Tool.
 
+### Genre
+
+The row also shows the most likely genre, e.g. `Rock (64%)`, from a pretrained
+neural network: PANNs MobileNetV1 (Kong et al. 2020), trained on Google's
+AudioSet, converted once to ONNX and run with onnxruntime (no PyTorch). It
+scores three 10 s windows at 32 kHz and keeps the strongest of AudioSet's ~50
+music-genre classes (`genre_module.py`; worker line
+`GENRE: Rock music 0.64 | Pop music 0.31 | Blues 0.05`). The scores are
+independent probabilities, not shares of 100%. The model file,
+`models/panns_mobilenetv1.onnx`, is built by `bash tools/export_genre_model.sh`
+(see `models/README.md`); without it the app simply shows no genre.
+
+`genre_experiment.py` asks how much of the genre the rhythm alone gives away:
+on the Ballroom dance set (local only, see `music_files/local/README.md`) it
+compares our rhythm numbers, the network's 1024-number embedding and both,
+with nearest-neighbour and logistic-regression classifiers (no network
+training), and scores our tempo, beats and meter against the Krebs et al. beat
+and bar annotations. Thesis chapter 8.
+
 ## Running the analysis without the GUI
 
 The detector is a plain CLI program and needs no Tk. It accepts any number of

@@ -24,3 +24,25 @@ Good test material for the time-signature estimate:
 | Kalamatianos | 7/8, 3+2+2 | as zeibekiko |
 | Waltz | 3/4 | 3 |
 | Tool - Schism | changes between 5/8, 7/8, 6/8 and more | one global tempo cannot describe it; the Beats view shows where the tracker loses lock |
+
+## Ballroom data set (for the genre experiment)
+
+The genre chapter uses the Ballroom data set (Gouyon et al. 2004: 698 clips of
+30 s, 8 dances) with the beat and bar annotations of Krebs et al. (2013). The
+audio is for research use only, so it lives here and is never committed.
+
+1. Download `data1.tar.gz` (1.45 GB) from the MTG server, in a browser if the
+   command is refused: https://mtg.upf.edu/ismir2004/contest/tempoContest/data1.tar.gz
+2. Check it: `md5 -q data1.tar.gz` (macOS) or `md5sum data1.tar.gz` should
+   print `2872a3e52070bc342a4510a95e2fa0b8`.
+3. Unpack it here so that `music_files/local/ballroom/BallroomData/<Dance>/*.wav`
+   exists, and fetch the annotations next to it:
+
+```
+mkdir -p music_files/local/ballroom && cd music_files/local/ballroom
+tar -xzf ~/Downloads/data1.tar.gz
+git clone --depth 1 https://github.com/CPJKU/BallroomAnnotations.git annotations
+```
+
+Then, from `code/python_implementation/`: `python genre_experiment.py ballroom`
+(about 10 minutes the first time; the numbers are cached in `results/`).

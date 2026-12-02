@@ -3,8 +3,8 @@
 In plain words: this is the conductor. It takes the audio files you name, runs
 every stage of the analysis in order (bands, loudness outline, onsets, tempo,
 beats, bars) by calling the other modules, and prints the results as short,
-fixed-format lines (``TEMPO:``, ``BEATS:``, ``METER:``, ``PLOTDATA:``) that the
-GUI reads. ``analyse_signal`` is the whole pipeline in one function.
+fixed-format lines (``TEMPO:``, ``BEATS:``, ``METER:``, ``GENRE:``, ``PLOTDATA:``)
+that the GUI reads. ``analyse_signal`` is the whole pipeline in one function.
 
 Decodes each input file, splits it into frequency bands, extracts an onset
 signal per band and scores it against a bank of comb filters, then writes the
@@ -31,6 +31,7 @@ from envelope_module import get_envelope
 from filterbank_module import read_audio, bandpass_filter
 import matlab_reference_module as matlab_reference
 from meter_module import MeterEstimate, estimate_meter
+from genre_module import estimate_genre
 from plot_data import safe_basename, write_plot_data
 
 # Configure logging
@@ -83,6 +84,15 @@ def format_beats_line(count: int, labels_path: str) -> str:
     attach it to the latest tempo row.
     """
     return f"BEATS: {count} {labels_path}"
+
+
+def format_genre_line(top: list[tuple[str, float]]) -> str:
+    """Build the GENRE: line the GUI parses; see GUI_functionality.GENRE_LINE_RE.
+
+    The strongest genres with their scores, e.g.
+    ``GENRE: Rock music 0.64 | Pop music 0.31 | Blues 0.05``.
+    """
+    return "GENRE: " + " | ".join(f"{name} {score:.2f}" for name, score in top)
 
 
 def format_meter_line(beats_per_bar: int, signature: str, confidence: float) -> str:
@@ -305,7 +315,23 @@ def _analyse_file_default(filename, signal, fs, results_dir, pngs=True) -> None:
         print(format_beats_line(result.beat_times.size, os.path.abspath(labels_path)))
     if meter is not None:
         print(format_meter_line(meter.beats_per_bar, meter.signature, meter.confidence))
+    genre = _estimate_genre_safely(signal, fs)
+    if genre is not None:
+        print(format_genre_line(genre.top))
     print(format_plotdata_line(os.path.abspath(data_path)))
+
+
+def _estimate_genre_safely(signal, fs):
+    """The genre estimate, or None if the model is missing or fails.
+
+    The genre is an extra: a problem with the network must never cost the
+    user the tempo, beats and meter that were already computed.
+    """
+    try:
+        return estimate_genre(signal, fs)
+    except Exception:  # pylint: disable=broad-exception-caught
+        logger.exception("Genre estimation failed")
+        return None
 
 
 def beat_labels_path(results_dir: str, input_filename: str) -> str:
