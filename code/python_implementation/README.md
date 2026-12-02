@@ -468,8 +468,23 @@ did not break it. The thesis covers the same ground in sections 4.10 and 4.11.
 | `python rhythm_detection.py song.mp3` (this folder) | experiments | Python 3.10+ and `requirements.txt` |
 
 `run.py` makes a private Python folder (`.venv`) for this project, installs the
-libraries into it, checks that Tk (the window toolkit) is there, and opens the
-window. If Tk is missing it prints how to install it on your OS.
+libraries into it (again only when `requirements.txt` changes), checks that Tk
+(the window toolkit) is there, and opens the window. If Tk is missing it prints
+how to install it on your OS.
+
+It is also **the one command for everything**, from any folder:
+
+```
+python3 run.py                     open the window
+python3 run.py analyse song.mp3    analyse files (add --matlab for the MATLAB port)
+python3 run.py evaluate            accuracy on the 22 tracks
+python3 run.py test                run the tests
+python3 run.py lint                run pylint
+python3 run.py thesis              make the thesis PDF
+python3 run.py all                 all of the above, then OK/FAILED for each
+```
+
+You never need to pick "the right Python": run.py always uses the project's.
 
 ### The downloaded app: one file, two jobs
 
@@ -512,7 +527,7 @@ them failed; click it to see which step and why.
 
 **`ci.yml` (on every pull request and every change to `main`):**
 
-- Runs all 97 tests in `tests/` on 10 computers in parallel: Linux and
+- Runs all 106 tests in `tests/` on 10 computers in parallel: Linux and
   Windows with Python 3.10, 3.11, 3.12 and 3.13, and macOS with 3.10 and 3.13
   (Mac machines are scarce on GitHub, and the oldest and newest version catch
   most version problems). Each takes about a minute.
@@ -529,6 +544,7 @@ them failed; click it to see which step and why.
 | `test_meter.py` | time-signature estimation on fake drum patterns with 3, 4, 5, 7, 9 beats |
 | `test_beats.py` | beat positions |
 | `test_matlab_reference.py` | that the MATLAB port keeps the MATLAB code's quirks |
+| `test_run.py` | that each `run.py` command picks the right action |
 | `test_evaluate.py` | the accuracy formulas |
 
 Run them yourself with `python -m pytest` from the repository root, and pylint
@@ -639,5 +655,5 @@ source or packaged), `plot_handler.py` (the PNG output of the command-line
 tool) and `GUI/file_picker.py` (the track chooser). The tests in `tests/`
 are short and readable, and often the quickest way to see what a function is
 expected to do: `test_smoke.py` (pipeline), `test_beats.py`, `test_meter.py`,
-`test_matlab_reference.py`, `test_evaluate.py`, `test_gui_smoke.py` and
-`test_packaging.py`.
+`test_matlab_reference.py`, `test_evaluate.py`, `test_gui_smoke.py`,
+`test_packaging.py` and `test_run.py`.
