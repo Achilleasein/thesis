@@ -512,8 +512,10 @@ them failed; click it to see which step and why.
 
 **`ci.yml` (on every pull request and every change to `main`):**
 
-- Runs all 97 tests in `tests/` on 3 operating systems x 4 Python versions =
-  12 computers in parallel. Each takes about a minute.
+- Runs all 97 tests in `tests/` on 10 computers in parallel: Linux and
+  Windows with Python 3.10, 3.11, 3.12 and 3.13, and macOS with 3.10 and 3.13
+  (Mac machines are scarce on GitHub, and the oldest and newest version catch
+  most version problems). Each takes about a minute.
 - Runs **pylint**, which reads the code without running it and complains about
   things like unused variables or imports in the wrong order. Its rules are in
   `pyproject.toml`. Any complaint fails the job, even if the printed score
@@ -551,14 +553,14 @@ a **GitHub Release**. To make one:
 
 ```
 git switch main && git pull
-git tag v0.3.0
+git tag v0.3.0          # same number as "version" in pyproject.toml
 git push origin v0.3.0
 ```
 
 ### The life of a change
 
 ```
-branch -> pull request -> CI (12 x tests + pylint) -> merge into main
+branch -> pull request -> CI (10 x tests + pylint) -> merge into main
        -> CI again + build the 3 apps -> (tag vX.Y.Z) -> Release with 3 zips
 ```
 

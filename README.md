@@ -299,8 +299,9 @@ python -m pip install -r requirements.txt pytest
 python -m pytest
 ```
 
-The headless smoke tests run on Windows, macOS and Linux across Python
-3.10–3.13 in the `CI` workflow. They cover:
+The headless smoke tests run in the `CI` workflow on Linux and Windows across
+Python 3.10–3.13, and on macOS with 3.10 and 3.13 (macOS runners are scarce;
+the oldest and newest version catch version-specific breakage there). They cover:
 
 - the full pipeline (decode → filterbank → envelope → onsets → tempo), with two
   tests pinning the detected tempo of the bundled tracks so that changes to the

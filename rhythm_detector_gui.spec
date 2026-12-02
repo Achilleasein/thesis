@@ -17,7 +17,15 @@
 # can only be built on that OS, which is why the CI workflow builds the macOS,
 # Windows and Linux versions on their respective runners.
 
+import tomllib
+
 from PyInstaller.utils.hooks import collect_all
+
+# One version number for the whole project, kept in pyproject.toml, so the
+# version macOS shows in "About" / Finder cannot drift from the release tag.
+# (tomllib is standard from Python 3.11; the build workflow uses 3.12.)
+with open('pyproject.toml', 'rb') as _f:
+    VERSION = tomllib.load(_f)['project']['version']
 
 APP_NAME = 'RhythmDetector'
 BUNDLE_NAME = 'Rhythm Detector.app'
@@ -98,10 +106,10 @@ app = BUNDLE(
     info_plist={
         'CFBundleName': 'Rhythm Detector',
         'CFBundleDisplayName': 'Rhythm Detector',
-        'CFBundleShortVersionString': '0.1.0',
-        'CFBundleVersion': '0.1.0',
+        'CFBundleShortVersionString': VERSION,
+        'CFBundleVersion': VERSION,
         # Without this the window is rendered at 1x and upscaled, which on a
-        # Retina display makes every plot in the results gallery look blurred.
+        # Retina display makes every plot in the results tabs look blurred.
         'NSHighResolutionCapable': True,
         # Nothing here is a document-based app, and no background agent: keep it
         # out of the "open with" lists and give it a normal Dock icon.

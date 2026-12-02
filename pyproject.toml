@@ -1,6 +1,6 @@
 [project]
 name = "rhythm-detector"
-version = "0.1.0"
+version = "0.3.0"
 description = "Filterbank-based musical beat & tempo detection (thesis project)"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -15,7 +15,6 @@ dependencies = [
     "matplotlib>=3.10",
     "soundfile>=0.12",
     "audioread>=3.0",
-    "pillow>=11.0",
 ]
 
 [project.optional-dependencies]
