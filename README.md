@@ -361,7 +361,12 @@ Two workflows:
   window that fails on every run, and that is the only step that would catch it
   before a user did.
 
-Both cache pip downloads and cancel superseded runs for the same ref, except
+A third, **`Thesis PDF`**, runs on changes under `writing/`: it checks that
+`writing/latex/generated/` matches `writing/thesis.md` and typesets the LaTeX
+version with Tectonic, uploading `thesis-pdf` as an artifact (see
+[`writing/latex/README.md`](writing/latex/README.md)).
+
+Both code workflows cache pip downloads and cancel superseded runs for the same ref, except
 tag builds, which are never cancelled because they publish release assets.
 
 pylint fails the job on any message, even when the printed score rounds to

@@ -1,0 +1,33 @@
+% English abstract: a translation of the Greek "Περίληψη" in thesis.md.
+% Hand-written (not generated), so update it when the Greek abstract changes.
+This thesis addresses beat detection in music, with an emphasis on songs in
+simple 4/4 metre. Its aim is to study and implement signal-analysis algorithms
+that automatically locate the points of rhythmic emphasis (beats) in digital
+audio and estimate its tempo. The approach follows Scheirer (1998): the signal
+is split into six frequency bands by a filterbank; from each band an amplitude
+envelope and an onset function are extracted; and periodicity is estimated
+with comb-filter resonators. The beat phase, i.e.\ the times at which the beats
+fall, is obtained from the internal state of the resonator that matches the
+estimated tempo. The starting point is a reference implementation in MATLAB,
+which was ported faithfully to Python; an improved Python implementation was
+then developed on top of it.
+
+Accuracy is evaluated on 22 tracks of various genres with a published tempo.
+The improved implementation estimates the tempo within 4\% on 68\% of the
+tracks, and within 4\% of an integer multiple or fraction of it
+(2×, 3×, ½, ⅓) on 95\%. The faithful port of the reference implementation
+achieves 27\% and 41\% respectively. The results show that the method reliably
+finds the periodicity of the beat; the main source of error is the choice of
+metrical level (e.g.\ 85 instead of 170 BPM), not the detection of the rhythm
+itself. As an extension, the thesis also estimates the metre (how many beats
+form a bar, e.g.\ 3/4 or 4/4) from the accent pattern of the beats.
+
+The application has a graphical interface that switches between the two
+implementations and shows interactive plots. It is distributed as a standalone
+executable for Windows, macOS and Linux, which is built and tested
+automatically on every change to the code by continuous integration and
+delivery (CI/CD) workflows on GitHub Actions.
+
+\vspace{1em}
+\textbf{Keywords:} beat tracking, tempo estimation, filterbank, comb filter,
+resonator, metre estimation, music information retrieval, continuous integration

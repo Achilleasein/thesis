@@ -1,0 +1,51 @@
+name: Thesis PDF
+
+# Typesets writing/latex/ into a PDF on every change to the thesis, so the
+# current PDF can be downloaded from the run's page without installing LaTeX.
+# Also fails if writing/latex/generated/ is out of date with thesis.md, i.e. if
+# someone edited thesis.md and forgot to run tools/md2tex.py.
+on:
+  push:
+    branches: [main]
+    paths: ["writing/**", ".github/workflows/thesis-pdf.yml"]
+  pull_request:
+    paths: ["writing/**", ".github/workflows/thesis-pdf.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pdf:
+    name: build thesis PDF
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Check the LaTeX chapters match thesis.md
+        run: |
+          python writing/latex/tools/md2tex.py
+          git diff --exit-code -- writing/latex/generated \
+            || { echo "::error::writing/latex/generated is out of date: run 'python writing/latex/tools/md2tex.py' and commit the result"; exit 1; }
+
+      # Tectonic: a self-contained XeTeX that downloads only the packages the
+      # document uses, so there is no multi-gigabyte TeX Live install.
+      - name: Install tectonic
+        run: |
+          curl --proto '=https' --tlsv1.2 -fsSL https://drop-sh.fullyjustified.net | sh
+          sudo mv tectonic /usr/local/bin/
+
+      - name: Typeset
+        working-directory: writing/latex
+        run: tectonic -X compile main.tex
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thesis-pdf
+          path: writing/latex/main.pdf
+          if-no-files-found: error
