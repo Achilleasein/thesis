@@ -16,7 +16,7 @@ import tkinter as tk
 DELAY_MS = 400
 
 
-class Tooltip:
+class Tooltip:  # pylint: disable=too-few-public-methods
     """A hover box for one widget. Create it and forget it: it binds itself."""
 
     def __init__(self, widget: tk.Misc, text: str, colors: dict):
