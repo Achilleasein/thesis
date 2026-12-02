@@ -43,6 +43,24 @@ def run_worker(argv: list[str]) -> int:
     return rhythm_detection.main()
 
 
+def _set_window_icon(root) -> None:
+    """Show the app icon in the title bar / taskbar / Dock (best effort)."""
+    import tkinter as tk  # pylint: disable=import-outside-toplevel
+    import app_paths  # pylint: disable=import-outside-toplevel
+
+    path = app_paths.icon_png()
+    if path is None:
+        return
+    try:
+        image = tk.PhotoImage(file=str(path))
+        # Tk scales nothing itself: give it a small copy too, for title bars.
+        small = image.subsample(max(1, image.width() // 64))
+        root.iconphoto(True, image, small)
+        root.app_icon = (image, small)  # keep a reference, or Tk drops the image
+    except tk.TclError:
+        pass  # an icon is never worth failing to start over
+
+
 def run_gui() -> int:
     """Open the main window and run the Tk event loop until it is closed."""
     import tkinter as tk  # pylint: disable=import-outside-toplevel
@@ -53,6 +71,7 @@ def run_gui() -> int:
         from GUI_functionality import GUIController  # type: ignore  # pylint: disable=import-outside-toplevel
 
     root = tk.Tk()
+    _set_window_icon(root)
     controller = GUIController(root, audio_extensions=AUDIO_EXTENSIONS)
     controller.start()
     root.mainloop()

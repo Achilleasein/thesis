@@ -180,3 +180,12 @@ def test_source_worker_command_points_at_the_real_script(monkeypatch):
     assert Path(command[2]) == IMPL_DIR / "rhythm_detection.py"
     assert command[3:] == ["/music/a.mp3"]
     assert Path(cwd) == IMPL_DIR
+
+
+def test_icons_exist_for_every_platform():
+    """The window icon is found from source; the build icons the spec names exist."""
+    assert app_paths.icon_png() is not None
+    spec = (REPO_ROOT / "rhythm_detector_gui.spec").read_text(encoding="utf-8")
+    for name in ("icon.png", "icon.ico", "icon.icns"):
+        assert (REPO_ROOT / "packaging" / "icon" / name).is_file()
+        assert f"packaging/icon/{name}" in spec
