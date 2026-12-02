@@ -96,11 +96,27 @@ macOS and Linux.
 python run.py
 ```
 
-This creates `.venv/`, installs `requirements.txt`, verifies Tk is importable
-and launches the GUI. Useful flags:
+This creates `.venv/`, installs `requirements.txt` (again only when that file
+changes), verifies Tk is importable and launches the GUI.
 
-- `python run.py --recreate` — rebuild the virtual environment from scratch.
-- `python run.py --skip-install` — launch without reinstalling dependencies.
+`run.py` is also the one command for everything else, always with the
+project's own Python, from any folder:
+
+| Command | What it does |
+| --- | --- |
+| `python run.py` | open the GUI |
+| `python run.py analyse song.mp3 [--matlab]` | tempo, beats and meter of one or more files |
+| `python run.py evaluate [--detector matlab\|librosa]` | accuracy on the 22-track set |
+| `python run.py test` | the test suite |
+| `python run.py lint` | pylint, as CI runs it |
+| `python run.py thesis` | `writing/thesis.md` → LaTeX → `writing/latex/main.pdf` |
+| `python run.py all` | test + lint + evaluate + thesis, then an OK/FAILED summary |
+
+Add `--recreate` before the command to rebuild `.venv/` from scratch, or
+`--skip-install` to skip the dependency check. To type less, make an alias,
+e.g. in fish `alias rd "python3 ~/path/to/thesis/run.py"; funcsave rd`, or in
+bash/zsh `alias rd='python3 ~/path/to/thesis/run.py'` in `~/.zshrc`; then
+`rd`, `rd all`, `rd analyse song.mp3`.
 
 If the launcher reports that Tkinter is missing, it prints the exact install
 command for your platform (e.g. `sudo apt install python3-tk`,
@@ -361,7 +377,12 @@ Two workflows:
   window that fails on every run, and that is the only step that would catch it
   before a user did.
 
-Both cache pip downloads and cancel superseded runs for the same ref, except
+A third, **`Thesis PDF`**, runs on changes under `writing/`: it checks that
+`writing/latex/generated/` matches `writing/thesis.md` and typesets the LaTeX
+version with Tectonic, uploading `thesis-pdf` as an artifact (see
+[`writing/latex/README.md`](writing/latex/README.md)).
+
+Both code workflows cache pip downloads and cancel superseded runs for the same ref, except
 tag builds, which are never cancelled because they publish release assets.
 
 pylint fails the job on any message, even when the printed score rounds to

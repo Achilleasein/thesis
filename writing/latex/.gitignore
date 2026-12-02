@@ -1,0 +1,12 @@
+# Build outputs: the PDF is built by the "Thesis PDF" workflow, or locally.
+*.pdf
+*.aux
+*.log
+*.out
+*.toc
+*.lof
+*.lot
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.xdv
