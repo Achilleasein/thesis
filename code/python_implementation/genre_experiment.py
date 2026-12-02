@@ -189,7 +189,9 @@ def rhythm_features(d) -> np.ndarray:
 
 def classify_report(d) -> dict:
     """10-fold cross-validated accuracy of each feature set with each classifier."""
-    # pylint: disable=import-outside-toplevel
+    # Optional dependency (the "benchmark" extra), so imported here and not
+    # installed in CI, where pylint would otherwise report import-error.
+    # pylint: disable=import-outside-toplevel,import-error
     from sklearn.linear_model import LogisticRegression
     from sklearn.metrics import confusion_matrix
     from sklearn.model_selection import StratifiedKFold, cross_val_predict
