@@ -1,7 +1,7 @@
 """Headless checks for the GUI layer.
 
 Nothing else in the suite touches the GUI, which makes it the easiest place for
-breakage to go unnoticed: a bad relative import, a Pillow constant that moved,
+breakage to go unnoticed: a bad relative import, a matplotlib backend that moved,
 or a PEP 604 annotation on an unsupported Python only fail when someone actually
 launches the window.
 

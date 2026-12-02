@@ -299,8 +299,9 @@ python -m pip install -r requirements.txt pytest
 python -m pytest
 ```
 
-The headless smoke tests run on Windows, macOS and Linux across Python
-3.10–3.13 in the `CI` workflow. They cover:
+The headless smoke tests run in the `CI` workflow on Linux and Windows across
+Python 3.10–3.13, and on macOS with 3.10 and 3.13 (macOS runners are scarce;
+the oldest and newest version catch version-specific breakage there). They cover:
 
 - the full pipeline (decode → filterbank → envelope → onsets → tempo), with two
   tests pinning the detected tempo of the bundled tracks so that changes to the
@@ -354,12 +355,20 @@ Two workflows:
   runner verifies Tk is importable before building (PyInstaller only *warns*
   about a module it cannot find, so a broken Tk would otherwise ship a GUI
   application with no GUI), then runs the frozen binary in `--run-detection`
-  mode and requires a `TEMPO:` and a `SAVED:` line — a missing hidden import
-  produces a window that fails on every run, and that is the only step that
-  would catch it before a user did.
+  mode three times: the default method (`TEMPO:`, `SAVED:`, `BEATS:`),
+  `--matlab` (`TEMPO:` and no `BEATS:`) and the GUI's `--no-png`
+  (`PLOTDATA:`, `METER:`, no `SAVED:`). A missing hidden import produces a
+  window that fails on every run, and that is the only step that would catch it
+  before a user did.
 
 Both cache pip downloads and cancel superseded runs for the same ref, except
 tag builds, which are never cancelled because they publish release assets.
+
+pylint fails the job on any message, even when the printed score rounds to
+10.00/10, so read the messages rather than the score. The plain-language
+version of this section is in
+[`code/python_implementation/README.md`](code/python_implementation/README.md#7-how-the-app-is-built-tested-and-shipped),
+and the thesis covers it in §4.10–4.11.
 
 # Notes:
 Detecting beat from a song with drums is easy, will do it with fitlerbank

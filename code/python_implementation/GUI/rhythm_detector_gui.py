@@ -30,7 +30,7 @@ def run_worker(argv: list[str]) -> int:
     the window when the process exited.
     """
     # Imported here, not at module scope, so the GUI path does not pay for numpy
-    # and scipy and the worker path does not pay for tkinter and Pillow.
+    # and scipy and the worker path does not pay for tkinter.
     import rhythm_detection  # pylint: disable=import-outside-toplevel
 
     for stream in (sys.stdout, sys.stderr):

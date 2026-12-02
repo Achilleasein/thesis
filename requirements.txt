@@ -6,4 +6,3 @@ scipy>=1.15
 matplotlib>=3.10
 soundfile>=0.12
 audioread>=3.0
-pillow>=11.0

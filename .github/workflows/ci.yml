@@ -10,7 +10,7 @@ on:
   pull_request:
 
 # One run per ref: pushing twice in quick succession cancels the superseded run
-# instead of letting a stale 12-cell matrix finish.
+# instead of letting a stale 10-cell matrix finish.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -24,6 +24,15 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python-version: ["3.10", "3.11", "3.12", "3.13"]
+        # macOS runners are the scarcest: they queue longest and are the ones
+        # GitHub cancels for capacity. The oldest and newest supported Python
+        # on macOS catch version-specific breakage; Linux and Windows still
+        # cover every version in between.
+        exclude:
+          - os: macos-latest
+            python-version: "3.11"
+          - os: macos-latest
+            python-version: "3.12"
 
     steps:
       - uses: actions/checkout@v4
@@ -60,7 +69,7 @@ jobs:
           cache-dependency-path: requirements.txt
 
       # The project's own dependencies have to be installed, not just pylint:
-      # without numpy/scipy/matplotlib/soundfile/PIL importable, every module
+      # without numpy/scipy/matplotlib/soundfile importable, every module
       # reports import-error and pylint has no type information to work with.
       - name: Install dependencies
         run: |
