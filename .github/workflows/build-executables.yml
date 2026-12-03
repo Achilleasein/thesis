@@ -174,7 +174,18 @@ jobs:
         with:
           path: artifacts
 
+      # The thesis PDF as it stood at this release: the newest build of main,
+      # published by the Thesis PDF workflow. Optional, so a missing PDF never
+      # blocks an application release.
+      - name: Fetch the thesis PDF
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release download thesis-latest --pattern thesis.pdf --dir artifacts || echo "no thesis PDF published yet"
+
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          files: artifacts/**/*.zip
+          files: |
+            artifacts/**/*.zip
+            artifacts/thesis.pdf

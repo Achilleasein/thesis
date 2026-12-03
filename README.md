@@ -413,7 +413,10 @@ Two workflows:
 
 A third, **`Thesis PDF`**, runs on changes under `writing/`: it checks that
 `writing/latex/generated/` matches `writing/thesis.md` and typesets the LaTeX
-version with Tectonic, uploading `thesis-pdf` as an artifact (see
+version with Tectonic, uploading `thesis-pdf` as an artifact. On `main` it then
+replaces the `thesis-latest` pre-release, so the newest PDF is always at
+https://github.com/Achilleasein/thesis/releases/download/thesis-latest/thesis.pdf
+and versioned releases (`v*`) attach that PDF too (see
 [`writing/latex/README.md`](writing/latex/README.md)).
 
 Both code workflows cache pip downloads and cancel superseded runs for the same ref, except

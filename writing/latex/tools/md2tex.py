@@ -60,9 +60,10 @@ def code(text: str) -> str:
 
 
 # Words that introduce a cross-reference, mapped to the label prefix.
-_REF_WORDS = (("Ενότητ", "sec"), ("Κεφάλαι", "ch"), ("Πίνακ", "tab"), ("Σχήμ", "fig"))
+# Both accent positions: «Κεφάλαιο/Κεφάλαια» and the genitive «Κεφαλαίου/Κεφαλαίων».
+_REF_WORDS = (("Ενότητ", "sec"), ("Κεφάλαι", "ch"), ("Κεφαλαί", "ch"), ("Πίνακ", "tab"), ("Σχήμ", "fig"))
 _REF_RE = re.compile(
-    r"(?P<word>(?:Ενότητ|Κεφάλαι|Πίνακ|Σχήμ)\w*)\s+"
+    r"(?P<word>(?:Ενότητ|Κεφάλαι|Κεφαλαί|Πίνακ|Σχήμ)\w*)\s+"
     r"(?P<a>\d+(?:\.\d+)?)(?:(?P<sep>\s+και\s+|–)(?P<b>\d+(?:\.\d+)?))?"
 )
 
