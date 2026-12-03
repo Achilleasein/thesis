@@ -7,10 +7,15 @@ GitHub, and the PDF is what you submit.
 
 ## Getting the PDF
 
-**Without installing anything:** every change to `writing/` runs the
-*Thesis PDF* workflow on GitHub. Open the repository's **Actions** tab, click
-the latest *Thesis PDF* run, and download **thesis-pdf** at the bottom of the
-page.
+**Without installing anything:** the newest PDF of `main` is always at
+
+https://github.com/Achilleasein/thesis/releases/download/thesis-latest/thesis.pdf
+
+Every change to `writing/` on `main` rebuilds it (the *Thesis PDF* workflow
+replaces the `thesis-latest` pre-release). For a pull request, open the
+**Actions** tab, click its *Thesis PDF* run and download **thesis-pdf** at the
+bottom of the page. Each application release (`v*`) also carries the PDF as it
+stood at that release.
 
 **On your own computer:**
 

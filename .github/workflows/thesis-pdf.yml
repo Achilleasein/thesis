@@ -1,9 +1,18 @@
 name: Thesis PDF
 
-# Typesets writing/latex/ into a PDF on every change to the thesis, so the
-# current PDF can be downloaded from the run's page without installing LaTeX.
-# Also fails if writing/latex/generated/ is out of date with thesis.md, i.e. if
-# someone edited thesis.md and forgot to run tools/md2tex.py.
+# CI and CD for the thesis text.
+#
+# CI (every pull request and every push to main that touches writing/):
+#   - fails if writing/latex/generated/ is out of date with thesis.md, i.e. if
+#     someone edited thesis.md and forgot to run tools/md2tex.py;
+#   - typesets writing/latex/ into a PDF and keeps it as a run artifact.
+#
+# CD (pushes to main only): publishes that PDF as the asset of a pre-release
+# tagged "thesis-latest", replaced on every run, so the newest thesis always has
+# the same download link:
+#   https://github.com/<owner>/<repo>/releases/download/thesis-latest/thesis.pdf
+# Run artifacts expire after 90 days; the release asset does not. The tag does
+# not match "v*", so it never triggers the application build.
 on:
   push:
     branches: [main]
@@ -44,8 +53,42 @@ jobs:
         working-directory: writing/latex
         run: tectonic -X compile main.tex
 
+      - name: Name the PDF
+        run: cp writing/latex/main.pdf thesis.pdf
+
       - uses: actions/upload-artifact@v4
         with:
           name: thesis-pdf
-          path: writing/latex/main.pdf
+          path: thesis.pdf
           if-no-files-found: error
+
+  publish:
+    name: publish thesis-latest
+    needs: pdf
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # The only job with write access, and only on main.
+    permissions:
+      contents: write
+    # Never two publishers at once: delete-then-create must not interleave.
+    concurrency:
+      group: thesis-latest-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: thesis-pdf
+
+      # Recreated rather than edited, so the tag always points at the commit
+      # the PDF was built from. Marked as a pre-release and never "latest", so
+      # the application's versioned releases (v*) stay the headline.
+      - name: Replace the thesis-latest pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete thesis-latest --yes --cleanup-tag || true
+          gh release create thesis-latest thesis.pdf \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Thesis PDF (latest build of main)" \
+            --notes "Built automatically from commit $GITHUB_SHA by the Thesis PDF workflow. This release is replaced on every change to the thesis."
