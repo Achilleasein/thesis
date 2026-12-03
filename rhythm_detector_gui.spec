@@ -17,6 +17,7 @@
 # can only be built on that OS, which is why the CI workflow builds the macOS,
 # Windows and Linux versions on their respective runners.
 
+import os
 import tomllib
 
 from PyInstaller.utils.hooks import collect_all
@@ -35,7 +36,8 @@ datas, binaries, hiddenimports = [], [], []
 # soundfile bundles the libsndfile shared library; audioread discovers its
 # decoder backends dynamically. Collect both so the frozen binary can read
 # audio without any system-level audio packages installed.
-for _pkg in ("soundfile", "audioread"):
+# onnxruntime runs the genre network; collect_all brings its native library.
+for _pkg in ("soundfile", "audioread", "onnxruntime"):
     _d, _b, _h = collect_all(_pkg)
     datas += _d
     binaries += _b
@@ -50,6 +52,11 @@ datas += [(f'music_files/{_name}', 'music_files')
 # The window icon, read at startup by app_paths.icon_png(). The .ico/.icns
 # below are the icons of the executable and the .app themselves.
 datas += [('packaging/icon/icon.png', 'packaging/icon')]
+
+# The genre network, read by app_paths.genre_model_path(). Optional: without it
+# the app builds and runs, and simply shows no genre (see models/README.md).
+if os.path.isfile('models/panns_mobilenetv1.onnx'):
+    datas += [('models/panns_mobilenetv1.onnx', 'models')]
 
 # plot_handler is imported inside rhythm_detection.main() to keep matplotlib out
 # of the import path of anything that only needs the analysis helpers; naming it

@@ -106,6 +106,8 @@ jobs:
           grep -q "^PLOTDATA: " smoke-gui.log
           grep -q "^METER: " smoke-gui.log
           ! grep -q "^SAVED: " smoke-gui.log
+          # The genre network, when the model file is in the repository.
+          if [ -f models/panns_mobilenetv1.onnx ]; then grep -q "^GENRE: " smoke-gui.log; fi
 
       - name: Stage download folder
         shell: bash

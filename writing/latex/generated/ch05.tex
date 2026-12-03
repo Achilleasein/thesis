@@ -31,6 +31,7 @@ filterbank & \code{filterbank\_\allowbreak{}module.\allowbreak{}bandpass\_\allow
 επιλογή & \code{comb\_\allowbreak{}filter\_\allowbreak{}module.\allowbreak{}find\_\allowbreak{}fundamental\_\allowbreak{}tempo} & ισχυρότερο \emph{εσωτερικό} τοπικό μέγιστο \\
 beats & \code{beat\_\allowbreak{}tracking\_\allowbreak{}module.\allowbreak{}track\_\allowbreak{}beats} & αντηχείο στο εκτιμώμενο τέμπο, $\tau = 4$ s, ανάλυση κάθε 25 ms \\
 μέτρο & \code{meter\_\allowbreak{}module.\allowbreak{}estimate\_\allowbreak{}meter} & προφίλ έμφασης ±60 ms ανά beat και ζώνη, $F$ ANOVA για $N \in \{2,3,4,5,6,7,9\}$, παράθυρα 8 μέτρων \\
+είδος & \code{genre\_\allowbreak{}module.\allowbreak{}estimate\_\allowbreak{}genre} & δίκτυο PANNs MobileNetV1 σε ONNX, τρία παράθυρα 10 s στα 32 kHz, ισχυρότερα είδη του AudioSet (Κεφάλαιο~\ref{ch:8}) \\
 \end{xltabular}
 }
 
@@ -145,6 +146,7 @@ S_{\text{tot}}(\theta) = \sum_{k} \frac{S_k(\theta) - \mu_k}{\sigma_k}
 \code{TEMPO: 120.\allowbreak{}00 BPM <αρχείο>} & το τέμπο \\
 \code{BEATS: 484 <αρχείο ετικετών>} & πλήθος beats και αρχείο ετικετών Audacity \\
 \code{METER: 4 4/\allowbreak{}4 0.\allowbreak{}94} & παλμοί ανά μέτρο, οπλισμός χρόνου, βεβαιότητα \\
+\code{GENRE: Rock music 0.\allowbreak{}64 | …} & τα τρία ισχυρότερα μουσικά είδη και η βαθμολογία τους (Κεφάλαιο~\ref{ch:8}) \\
 \code{PLOTDATA: <αρχείο .\allowbreak{}npz>} & τα δεδομένα των διαγραμμάτων \\
 \end{xltabular}
 }

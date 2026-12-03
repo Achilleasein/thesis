@@ -339,8 +339,36 @@ beats are placed.
   - `BEATS: 485 /path/to/results/song_beats.txt` (an Audacity label track,
     written by `beat_tracking_module.write_beat_labels`)
   - `METER: 4 4/4 0.75` (only when there is an estimate)
+  - `GENRE: Rock music 0.64 | Pop music 0.31 | Blues 0.05` (only when the
+    genre model is present; see 3.12)
   - `PLOTDATA: /path/to/results/song_plot.npz`
   - `SAVED: <png path>` for each PNG, when PNGs are drawn.
+
+### 3.12 Genre: what kind of music is this?
+
+- **File:** `genre_module.py`, function `estimate_genre`; the network itself is
+  `models/panns_mobilenetv1.onnx`.
+- **What it does:** this is the one stage that is not signal processing we can
+  explain line by line. It asks a neural network trained by others (PANNs,
+  on Google's AudioSet: two million YouTube clips, 527 kinds of sound, about 50
+  of them genres) what it hears. The song is resampled to 32 kHz, three
+  10-second windows (at 25%, 50% and 75%) are scored and averaged, and the
+  three highest-scoring *genre* classes are kept.
+- **Out:** the top genres with scores 0–1, plus a 1024-number "embedding", the
+  network's internal summary of the sound, used by `genre_experiment.py`.
+- **Example:** a rock track might give `Rock music 0.64, Pop music 0.31`. The
+  scores are independent (a song can be rock *and* pop), so they need not add
+  up to 1.
+- **Why it is built like this:** the network was published for PyTorch, which
+  is far too big to ship inside the app. It is converted once to ONNX (a
+  compact format) by `tools/export_genre_model.py`, and run with onnxruntime
+  (about 20 MB). If the file or onnxruntime is missing, nothing breaks: there is
+  just no genre.
+- **The experiment** (`genre_experiment.py`, thesis chapter 8): can rhythm
+  alone tell a waltz from a tango? It feeds our tempo, beats-per-bar and beat
+  steadiness, the network's embedding, and both, to two very simple classifiers
+  (nearest neighbours, logistic regression) on the Ballroom dance set, scored by
+  10-fold cross-validation.
 
 ---
 

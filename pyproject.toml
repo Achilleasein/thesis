@@ -15,6 +15,7 @@ dependencies = [
     "matplotlib>=3.10",
     "soundfile>=0.12",
     "audioread>=3.0",
+    "onnxruntime>=1.20",
 ]
 
 [project.optional-dependencies]
@@ -26,6 +27,8 @@ dev = [
 # established beat tracker. Not needed by the application or the tests.
 benchmark = [
     "librosa>=0.10",
+    # genre_experiment.py: nearest-neighbour and logistic-regression classifiers.
+    "scikit-learn>=1.5",
 ]
 
 [tool.pytest.ini_options]
