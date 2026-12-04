@@ -40,6 +40,7 @@ pdfLaTeX, because of the Greek text and fonts.
 | `frontmatter/titlepage.tex` | rarely | the title-page layout |
 | `frontmatter/abstract-en.tex` | yes | the English abstract, a translation of the Greek one |
 | `frontmatter/acknowledgements.tex` | yes | acknowledgements (optional) |
+| `figures/uml-*.tex` | yes | the UML diagrams of Chapter 5, drawn in TikZ (see below) |
 | `generated/*.tex` | **no** | made by `tools/md2tex.py`, overwritten on every run |
 | `tools/md2tex.py` | rarely | the Markdown-to-LaTeX converter |
 
@@ -67,6 +68,17 @@ text and sectioning commands, so they work unchanged in any template.
 - `**Πίνακας 4.1.** text` before a table and `**Σχήμα 4.1.** text` after a
   diagram become real captions, listed in the lists of tables and figures.
 - `[14, 15]` becomes `\cite{...}`, linked to the bibliography entry.
+- A ```` ```mermaid ```` block whose first line is `%% tikz: uml-pipeline`
+  becomes `figures/uml-pipeline.tex`. Each UML diagram exists twice: as
+  Mermaid, which GitHub draws on the page, and as TikZ, which typesets in
+  the thesis's fonts with proper UML notation and needs nothing beyond
+  Tectonic. **Change both** when the code they describe changes.
+- Display formulas (```` ```math ````) stay inside their paragraph, with no
+  empty line of space above them.
+- Inline maths that GitHub would show differently from LaTeX is refused:
+  GitHub applies Markdown escapes inside `$...$`, so `\,` shows as a comma
+  and `\{ \}` lose their braces. Use `\lbrace`/`\rbrace`, and leave out
+  thin spaces (or move the formula into a ```` ```math ```` block).
 - `> **Με απλά λόγια.** ...` becomes a blue box, and
   `` `[ΕΚΚΡΕΜΕΙ: ...]` `` a red box, so no unfinished result can slip into
   the submitted PDF unnoticed.
