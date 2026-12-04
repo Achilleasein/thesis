@@ -1,0 +1,52 @@
+% UML deployment diagram: where the code, the builds and the running
+% application live. .github/workflows/*.yml and rhythm_detector_gui.spec.
+% Mermaid counterpart in thesis.md.
+\begin{tikzpicture}[uml,
+    dnode/.style={draw, fill=accent!6, align=center, anchor=north west, inner sep=3pt},
+    art/.style={draw, fill=white, align=center, inner sep=3pt, font=\sffamily\scriptsize},
+    path lbl/.style={stereo, fill=white, inner sep=1pt, align=center}]
+  % --- author's machine ------------------------------------------------------
+  \node[dnode, minimum width=28mm, minimum height=30mm] (dev) at (0,-0.9) {};
+  \node[anchor=north, align=center] at (dev.north) {{\tiny«device»}\\\textbf{Υπολογιστής}\\\textbf{συγγραφέα}};
+  \node[art, anchor=south] (wc) at ([yshift=3mm]dev.south) {{\tiny«artifact»}\\αντίγραφο git\\κώδικας, thesis.md};
+  \umlnode{dev}
+
+  % --- GitHub ----------------------------------------------------------------
+  \node[dnode, minimum width=62mm, minimum height=74mm] (gh) at (3.9,0) {};
+  \node[anchor=north, align=center] at (gh.north) {{\tiny«cloud»} \textbf{GitHub}};
+  \node[art, minimum width=56mm] (repo) at ([yshift=-11mm]gh.north)
+       {{\tiny«repository»} \textbf{Achilleasein/thesis}\\branch \texttt{main} · tags \texttt{vX.Y.Z}};
+  \node[draw, fill=white, minimum width=56mm, minimum height=24mm, anchor=north]
+       (act) at ([yshift=-8mm]repo.south) {};
+  \node[anchor=north, align=center] at (act.north) {{\tiny«execution environment»} \textbf{GitHub Actions}};
+  \foreach \os/\x in {ubuntu/-1.8, macos/-0.05, windows/1.7}{
+    \node[draw, fill=accent!6, font=\ttfamily\tiny, minimum width=13mm, minimum height=6mm]
+         (\os) at ([xshift=\x cm, yshift=-1.1cm]act.north) {\os-latest};
+    \umlnode{\os}}
+  \node[font=\ttfamily\tiny, anchor=south] at ([yshift=1.5mm]act.south)
+       {ci.yml · build-executables.yml · thesis-pdf.yml};
+  \node[art, minimum width=56mm, anchor=north] (rel) at ([yshift=-8mm]act.south)
+       {{\tiny«artifact»} \textbf{GitHub Releases}\\\texttt{vX.Y.Z}: 3 × zip + thesis.pdf\\
+        \texttt{thesis-latest}: thesis.pdf};
+  \umlnode{gh}
+  \draw[dep] (repo) -- node[path lbl, right] {push, pull request, tag} (act);
+  \draw[dep] (act) -- node[path lbl, right] {\texttt{gh release}} (rel);
+
+  % --- user's machine --------------------------------------------------------
+  \node[dnode, minimum width=42mm, minimum height=56mm] (pc) at (10.7,-1.4) {};
+  \node[anchor=north, align=center] at (pc.north) {{\tiny«device»} \textbf{Υπολογιστής χρήστη}\\{\tiny Windows · macOS · Linux}};
+  \node[draw, fill=white, minimum width=38mm, minimum height=42mm, anchor=north]
+       (exe) at ([yshift=-9mm]pc.north) {};
+  \node[anchor=north, align=center] at (exe.north)
+       {{\tiny«artifact»} \textbf{RhythmDetector}\\{\tiny PyInstaller: Python, NumPy, SciPy,}\\{\tiny onnxruntime, δίκτυο, δείγματα}};
+  \node[art, fill=accent!6] (pg) at ([yshift=-17mm]exe.north) {{\tiny«process»}\\GUI (Tk)};
+  \node[art, fill=accent!6] (pw) at ([yshift=-33mm]exe.north) {{\tiny«process»}\\worker\\{\tiny\texttt{--run-detection}}};
+  \draw[dep] ([xshift=4mm]pw.north) -- node[path lbl, right] {stdout\\(pipe)} ([xshift=4mm]pg.south);
+  \draw[dep] ([xshift=-4mm]pg.south) -- node[path lbl, left] {εκκίνηση} ([xshift=-4mm]pw.north);
+  \umlnode{pc}
+
+  % --- communication paths ---------------------------------------------------
+  \draw (dev.east |- repo) -- node[path lbl, above] {HTTPS}
+        node[path lbl, below] {\texttt{git push}} (repo.west);
+  \draw (rel.east) -- node[path lbl, above] {HTTPS} node[path lbl, below] {λήψη zip} (rel.east -| pc.west);
+\end{tikzpicture}

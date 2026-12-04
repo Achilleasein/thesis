@@ -1,0 +1,61 @@
+% UML activity diagram: one file through the default pipeline
+% (rhythm_detection._analyse_file_default and analyse_signal).
+% Mermaid counterpart in thesis.md, Σχήμα 5.1.
+\begin{tikzpicture}[uml, font=\sffamily\footnotesize, node distance=3.2mm]
+  % --- left column: decode, then the per-band loop -------------------------
+  \node[initial] (start) {};
+  \node[action, below=of start] (read) {Ανάγνωση ήχου\\\texttt{read\_audio}};
+  \node[action, below=of read] (dec) {Υποδειγματοληψία ≥ 11 kHz\\\texttt{decimate\_for\_analysis}};
+  \node[action, below=13mm of dec] (bp) {Ζωνοπερατό φίλτρο\\\texttt{bandpass\_filter}};
+  \node[action, below=of bp] (env) {Φάκελος πλάτους\\\texttt{get\_envelope}};
+  \node[action, below=of env] (ons) {Έναρξη στα 200 Hz και 1 kHz\\\texttt{downsample\_envelope}, \texttt{diff\_rect}};
+  \node[action, below=of ons] (ac) {Αυτοσυσχέτιση (1 kHz)\\\texttt{onset\_autocorrelation}};
+  \node[action, below=of ac] (res) {Ενέργειες αντηχείων\\\texttt{resonator\_energies}};
+  \coordinate (looptop) at ([yshift=6mm]bp.north);
+  \begin{scope}[on background layer]
+    \node[draw, dashed, rounded corners=6pt, fill=accent!4, inner xsep=7pt, inner ysep=6pt,
+          fit=(bp)(env)(ons)(ac)(res)(looptop)] (loop) {};
+  \end{scope}
+  \node[stereo, anchor=north west, align=left] at (loop.north west)
+       {«iterative»\\για κάθε ζώνη (έως 6)};
+
+  % --- right column: combine, beats, metre, output ------------------------
+  \node[action, right=22mm of bp] (comb) {Συνδυασμός ζωνών\\\texttt{combine\_band\_energies}};
+  \node[action, below=of comb] (tempo) {Επιλογή τέμπο\\\texttt{find\_fundamental\_tempo}};
+  \node[action, below=of tempo] (beats) {Εντοπισμός beats\\\texttt{combine\_band\_onsets}\\\texttt{track\_beats}};
+  \node[action, below=of beats] (meter) {Εκτίμηση μέτρου\\\texttt{estimate\_meter}};
+  \node[object, below=of meter] (obj) {\underline{:Analysis}};
+  \node[decision, below=5mm of obj] (dmodel) {};
+  \node[action, right=14mm of dmodel] (genre) {Εκτίμηση είδους\\\texttt{estimate\_genre}};
+  \node[decision, below=7mm of dmodel] (merge) {};
+  \node[action, below=4mm of merge] (out) {Γραμμές στο stdout: \texttt{TEMPO}, \texttt{BEATS},\\\texttt{METER}, \texttt{GENRE}, \texttt{PLOTDATA}};
+  \node[final, below=of out] (end) {};
+
+  % --- the analyse_signal frame -------------------------------------------
+  \begin{scope}[on background layer]
+    \node[draw, densely dotted, rounded corners=6pt, inner sep=5pt,
+          fit=(dec)(loop)(comb)(meter)] (as) {};
+  \end{scope}
+  \node[anchor=south east, font=\ttfamily\scriptsize, inner sep=2pt] at (as.north east)
+       {analyse\_signal(signal, fs) → Analysis};
+
+  % --- flows ---------------------------------------------------------------
+  \draw[flow] (start) -- (read);
+  \draw[flow] (read) -- (dec);
+  \draw[flow] (dec) -- (loop.north -| dec);
+  \draw[flow] (bp) -- (env);
+  \draw[flow] (env) -- (ons);
+  \draw[flow] (ons) -- (ac);
+  \draw[flow] (ac) -- (res);
+  \draw[flow] (loop.east |- res) -- ++(5mm,0) |- (comb.west);
+  \draw[flow] (comb) -- (tempo);
+  \draw[flow] (tempo) -- (beats);
+  \draw[flow] (beats) -- (meter);
+  \draw[flow] (meter) -- (obj);
+  \draw[flow] (obj) -- (dmodel);
+  \draw[flow] (dmodel) -- node[above, stereo, pos=0.45] {[μοντέλο]} (genre);
+  \draw[flow] (genre) |- (merge);
+  \draw[flow] (dmodel) -- node[left, stereo] {[χωρίς μοντέλο]} (merge);
+  \draw[flow] (merge) -- (out);
+  \draw[flow] (out) -- (end);
+\end{tikzpicture}

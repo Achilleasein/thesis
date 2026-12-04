@@ -18,8 +18,19 @@ the acknowledgements) are never touched.
     generated/appendixA.tex       "## Παράρτημα Α: ..." as an appendix chapter
 
 It understands exactly the Markdown that thesis.md uses: headings, paragraphs,
-**bold**, *italic*, `code`, $math$, ```math blocks, ``` plain blocks (the
-diagrams), pipe tables, - and 1. lists, and "> Με απλά λόγια" quote boxes.
+**bold**, *italic*, `code`, $math$, ```math blocks, ``` plain blocks,
+```mermaid diagrams, pipe tables, - and 1. lists, and "> Με απλά λόγια" quote
+boxes.
+
+The UML diagrams are drawn twice, on purpose: as Mermaid in thesis.md, which
+GitHub renders on the page, and as TikZ in figures/uml-*.tex, which typesets
+in the thesis's own fonts with proper UML notation and needs no tool beyond
+tectonic. A mermaid block names its TikZ twin on its first line,
+"%% tikz: uml-pipeline", and that file is what goes into the PDF.
+
+Inline math is also checked for what GitHub would get wrong: its Markdown
+escapes run before the maths, so "\\," inside $...$ shows as a comma and
+"\\{" loses its brace. Those fail the conversion (and with it the CI).
 Captions written as "**Πίνακας 4.1.** text" / "**Σχήμα 4.1.** text" become real
 LaTeX captions, and "Ενότητα 4.7", "Πίνακας 5.1", "Κεφάλαιο 3" become
 clickable cross-references, so the numbers stay right if sections move.
@@ -45,6 +56,21 @@ _ESCAPES = {
     "^": r"\textasciicircum{}",
 }
 _ESCAPE_RE = re.compile(r"[\\&%$#_{}~^]")
+
+
+# Backslash + ASCII punctuation: a Markdown escape on GitHub, even inside $...$.
+_GITHUB_UNSAFE_MATH = re.compile(r"\\[!-/:-@\[\\\]^_`{|}~]")
+
+
+def check_inline_math(math: str) -> str:
+    """Refuse inline math that GitHub would render differently from LaTeX."""
+    if bad := _GITHUB_UNSAFE_MATH.search(math):
+        raise SystemExit(
+            f"thesis.md: inline math ${math}$ contains '{bad.group()}', which GitHub "
+            "reads as a Markdown escape (\\, becomes ',', \\{ becomes '{'). Use "
+            "\\lbrace / \\rbrace for braces and leave out thin spaces, or move "
+            "the formula into a ```math block.")
+    return math
 
 
 def escape(text: str) -> str:
@@ -105,7 +131,7 @@ class Inline:  # pylint: disable=too-few-public-methods
         text = re.sub(r"`\[ΕΚΚΡΕΜΕΙ:\s*(.+?)\]`",
                       lambda m: keep(r"\pending{" + escape(m.group(1)) + "}"), text)
         text = re.sub(r"`([^`]+)`", lambda m: keep(code(m.group(1))), text)
-        text = re.sub(r"(?<!\\)\$([^$]+?)\$", lambda m: keep("$" + m.group(1) + "$"), text)
+        text = re.sub(r"(?<!\\)\$([^$]+?)\$", lambda m: keep("$" + check_inline_math(m.group(1)) + "$"), text)
         text = re.sub(r"https?://[^\s)]+[^\s).,]",
                       lambda m: keep(r"\url{" + m.group() + "}"), text)
         # Numeric citations [n] or [n, m] that point at a bibliography entry.
@@ -120,7 +146,7 @@ class Inline:  # pylint: disable=too-few-public-methods
         text = _REF_RE.sub(self._refs, text)
         text = re.sub(r"\*\*(.+?)\*\*", r"\\textbf{\1}", text)
         text = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"\\emph{\1}", text)
-        text = text.replace("✗", r"$\times$").replace("...", r"\dots{}")
+        text = text.replace("✗", r"$\times$").replace("✓", r"{\ttfamily ✓}").replace("...", r"\dots{}")
         return re.sub(r"\x00(\d+)\x00", lambda m: stash[int(m.group(1))], text)
 
 
@@ -184,6 +210,17 @@ def table(rows: list[str], inline: Inline, caption: tuple[str, str] | None) -> s
     out += [" & ".join(inline(c) for c in r) + r" \\" for r in body_cells]
     out += [r"\end{xltabular}", "}"]
     return "\n".join(out)
+
+
+def tikz_figure(lines: list[str]) -> str:
+    """A ```mermaid block: its TikZ twin, named on the first line."""
+    first = lines[0].strip() if lines else ""
+    if not (m := re.match(r"%%\s*tikz:\s*(\S+)$", first)):
+        raise SystemExit(f"thesis.md: a mermaid block must start with '%% tikz: <name>', not {first!r}")
+    if not (LATEX_DIR / "figures" / f"{m.group(1)}.tex").is_file():
+        raise SystemExit(f"thesis.md: figures/{m.group(1)}.tex does not exist")
+    return ("\\begin{adjustbox}{max width=\\linewidth}\n\\input{figures/" + m.group(1) +
+            "}\n\\end{adjustbox}")
 
 
 def verbatim(lines: list[str]) -> str:
@@ -256,7 +293,15 @@ def convert_body(lines: list[str], inline: Inline) -> str:  # pylint: disable=to
             while not lines[j].strip().startswith("```"):
                 block.append(lines[j])
                 j += 1
-            out += [math_block(block) if kind == "math" else verbatim(block), ""]
+            if kind == "math":
+                # A display formula belongs to the sentence around it: no
+                # paragraph break before or after (a blank line before \[
+                # would add an empty line of space above the formula).
+                while out and out[-1] == "":
+                    out.pop()
+                out.append(math_block(block))
+            else:
+                out += [tikz_figure(block) if kind == "mermaid" else verbatim(block), ""]
             i = j + 1
             continue
 

@@ -68,6 +68,53 @@
 % ASCII diagrams from thesis.md, typeset exactly as written.
 \DefineVerbatimEnvironment{diagram}{Verbatim}{fontsize=\footnotesize, baselinestretch=1}
 
+% UML diagrams (figures/uml-*.tex), drawn with TikZ so they use the thesis's
+% own fonts and need nothing beyond tectonic. Standard UML notation:
+% dependency = dashed open arrow, generalisation = hollow triangle,
+% composition = filled diamond at the owner, sync message = filled head,
+% async message = open head, reply = dashed.
+\usepackage{tikz}
+\usepackage{adjustbox}
+\usetikzlibrary{positioning, arrows.meta, shapes.multipart, shapes.geometric,
+  fit, calc, backgrounds}
+\tikzset{
+  uml/.style={font=\sffamily\scriptsize, line width=0.5pt},
+  open head/.style={-{Straight Barb[length=4pt, width=6pt]}},
+  dep/.style={dashed, open head},
+  inherit/.style={-{Triangle[open, length=7pt, width=8pt]}},
+  compose/.style={{Diamond[length=9pt, width=5pt]}-},
+  flow/.style={-{Stealth[length=5pt, width=4pt]}},
+  sync/.style={-{Triangle[length=5pt, width=4pt]}},
+  async/.style={open head},
+  reply/.style={dashed, open head},
+  umlclass/.style={draw, fill=white, rectangle split, rectangle split parts=3,
+    rectangle split part align={center, left, left}, inner sep=3pt},
+  module/.style={draw, fill=white, font=\ttfamily\scriptsize,
+    minimum height=4.6mm, inner sep=2pt},
+  action/.style={draw, fill=white, rounded corners=5pt, align=center,
+    minimum height=7mm, inner sep=3pt},
+  object/.style={draw, fill=white, align=center, minimum height=6mm, inner sep=3pt},
+  initial/.style={circle, fill=black, minimum size=2.8mm, inner sep=0},
+  final/.style={circle, fill=black, draw=black, double=white, double distance=0.8pt,
+    line width=0.5pt, minimum size=2.2mm, inner sep=0},
+  decision/.style={diamond, draw, fill=white, aspect=1.4, minimum size=5mm, inner sep=0},
+  bar/.style={fill=black, inner sep=0, minimum height=1.6pt},
+  activation/.style={draw, fill=white, minimum width=2mm, inner sep=0},
+  stereo/.style={font=\sffamily\tiny},
+}
+% A package: a frame around the given nodes with the name in a tab.
+% \umlpackage[frame options]{node name}{title}{(a)(b)...}; call it inside
+% \begin{scope}[on background layer] so the contents stay on top.
+\newcommand{\umlpackage}[4][]{%
+  \node[draw, fill=accent!5, inner sep=5pt, fit=#4, #1] (#2) {};
+  \node[draw, fill=accent!5, anchor=south west, font=\sffamily\scriptsize\bfseries,
+    inner sep=2pt, minimum height=4mm] (#2-tab) at (#2.north west) {#3};}
+% A deployment node: the 3D faces of a box around an existing node.
+\newcommand{\umlnode}[1]{%
+  \draw[fill=accent!12] (#1.north west) -- ++(2mm,2mm) -- ([shift={(2mm,2mm)}]#1.north east)
+    -- ([shift={(2mm,2mm)}]#1.south east) -- (#1.south east) -- (#1.north east) -- cycle;
+  \draw (#1.north east) -- ++(2mm,2mm);}
+
 % Inline code and file names.
 \newcommand{\code}[1]{\texttt{#1}}
 

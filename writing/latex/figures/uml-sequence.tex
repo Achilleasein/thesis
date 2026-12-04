@@ -1,0 +1,68 @@
+% UML sequence diagram: one analysis run, from the click to the results.
+% GUI/GUI_functionality.py (run_detection_clicked, _start_stream_readers,
+% _drain_log_queue) and GUI/code_execution.py. Mermaid counterpart in thesis.md.
+\begin{tikzpicture}[uml,
+    head/.style={draw, fill=white, align=center, inner sep=3pt, minimum height=8mm},
+    msg/.style={font=\sffamily\scriptsize, inner sep=1.5pt, fill=white},
+    frag/.style={draw, inner sep=0},
+    fraglabel/.style={draw, fill=white, font=\sffamily\scriptsize\bfseries, inner sep=2pt,
+                      anchor=north west},
+    guard/.style={font=\sffamily\scriptsize, anchor=north west, inner sep=1.5pt, fill=white}]
+  \def\xu{0} \def\xc{3.4} \def\xr{8.0} \def\xw{12.4} \def\bottom{-11.0}
+  % self call at (x, y) with its label on the given side
+
+  % --- lifeline heads --------------------------------------------------------
+  \begin{scope}[shift={(\xu,0.15)}, line width=0.6pt]
+    \draw (0,0.32) circle (0.12);
+    \draw (0,0.2) -- (0,-0.12) (-0.2,0.08) -- (0.2,0.08)
+          (0,-0.12) -- (-0.15,-0.38) (0,-0.12) -- (0.15,-0.38);
+  \end{scope}
+  \node[font=\sffamily\scriptsize] (u) at (\xu,-0.45) {Χρήστης};
+  \node[head] (c) at (\xc,0) {\underline{:GUIController}\\{\tiny νήμα Tk}};
+  \node[head] (w) at (\xw,-2.1) {{\tiny«process»}\\\underline{:rhythm\_detection}};
+  \node[head] (r) at (\xr,-2.9) {\underline{:Thread}\\{\tiny ανάγνωση stdout}};
+
+  \draw[dashed] (u.south) -- (\xu,\bottom);
+  \draw[dashed] (c.south) -- (\xc,\bottom);
+  \draw[dashed] (r.south) -- (\xr,\bottom);
+  \draw[dashed] (w.south) -- (\xw,-9.4);
+  \node[activation, fit={(\xc,-0.95) (\xc,-3.2)}] {};
+  \node[activation, fit={(\xw,-2.55) (\xw,-9.4)}] {};
+  \node[activation, fit={(\xr,-3.35) (\xr,-10.0)}] {};
+  \draw[line width=0.8pt] (\xw-0.18,-9.4-0.18) -- ++(0.36,0.36) (\xw-0.18,-9.4+0.18) -- ++(0.36,-0.36);
+
+  % --- start of the run --------------------------------------------------------
+  \draw[sync] (\xu,-0.95) -- node[msg, above] {κλικ «Run Detection»} (\xc-0.1,-0.95);
+  \draw[sync] (\xc+0.1,-1.3) -- ++(0.5,0) -- ++(0,-0.3) -- ++(-0.5,0);
+  \node[msg, anchor=west] at (\xc+0.7,-1.45) {run\_detection\_clicked()};
+  \draw[dep] (\xc+0.1,-2.1) -- node[msg, above, pos=0.45]
+        {«create» \texttt{run\_rhythm\_detection(αρχεία)} → Popen} (w.west);
+  \draw[dep] (\xc+0.1,-2.9) -- node[msg, above, pos=0.36] {«create» \_start\_stream\_readers(proc)} (r.west);
+
+  % --- par: the worker and its reader | the Tk loop -----------------------------
+  \draw[frag] (-0.6,-3.6) rectangle (13.9,-8.9);
+  \node[fraglabel] at (-0.6,-3.6) {par};
+  \draw[dashed] (-0.6,-6.85) -- (13.9,-6.85);
+
+  \draw[frag] (5.6,-3.9) rectangle (13.7,-6.6);
+  \node[fraglabel] at (5.6,-3.9) {loop};
+  \node[guard] at (6.5,-3.9) {[για κάθε αρχείο]};
+  \draw[sync] (\xw+0.1,-4.5) -- ++(0.5,0) -- ++(0,-0.3) -- ++(-0.5,0);
+  \node[msg, align=right, anchor=east] at (\xw-0.2,-4.65) {read\_audio(), analyse\_signal(),\\estimate\_genre()};
+  \draw[async] (\xw-0.1,-5.75) -- node[msg, above, align=center]
+        {stdout: \texttt{TEMPO:} \texttt{BEATS:} \texttt{METER:}\\\texttt{GENRE:} \texttt{PLOTDATA:}} (\xr+0.1,-5.75);
+  \draw[async] (\xr-0.1,-6.3) -- node[msg, above] {\_log\_queue.put(line)} (\xc,-6.3);
+
+  \draw[frag] (-0.4,-7.05) rectangle (6.8,-8.7);
+  \node[fraglabel] at (-0.4,-7.05) {loop};
+  \node[guard] at (0.5,-7.05) {[κάθε 50 ms, root.after]};
+  \draw[sync] (\xc+0.1,-7.6) -- ++(0.5,0) -- ++(0,-0.3) -- ++(-0.5,0);
+  \node[msg, align=left, anchor=west] at (\xc+0.7,-7.75) {\_drain\_log\_queue()\\→ \_maybe\_show\_*(line)};
+  \draw[reply] (\xc,-8.4) -- node[msg, above, align=center] {τέμπο, μέτρο,\\είδος, διαγράμματα} (\xu,-8.4);
+
+  % --- end of the run ----------------------------------------------------------
+  \draw[reply] (\xw-0.1,-9.4) -- node[msg, above] {κωδικός εξόδου} (\xr+0.1,-9.4);
+  \draw[async] (\xr-0.1,-9.95) -- node[msg, above] {put(\_RUN\_FINISHED)} (\xc,-9.95);
+  \draw[sync] (\xc+0.1,-10.3) -- ++(0.5,0) -- ++(0,-0.3) -- ++(-0.5,0);
+  \node[msg, anchor=west] at (\xc+0.7,-10.45) {\_finalise\_tempo\_results()};
+\end{tikzpicture}
