@@ -1,0 +1,55 @@
+% UML package diagram: the modules of code/python_implementation and the
+% dependencies between groups of them. Mermaid counterpart in thesis.md.
+\begin{tikzpicture}[uml,
+    pkg/.style={draw, fill=accent!5, align=left, font=\ttfamily\scriptsize,
+                inner sep=4pt, minimum width=#1},
+    pkg/.default=30mm,
+    lbl/.style={stereo, fill=white, inner sep=1pt, align=center}]
+  % A package tab above the north-west corner of a pkg node.
+  \newcommand{\tab}[2]{\node[draw, fill=accent!5, anchor=south west, inner sep=2pt,
+      minimum height=4mm, font=\sffamily\scriptsize\bfseries] (#1-tab) at (#1.north west) {#2};}
+
+  \node[pkg=34mm] (gui) at (0,0) {%
+    rhythm\_detector\_gui\\GUI\_functionality\\code\_execution\\file\_picker\\
+    palette\\plot\_view\\tooltip};
+  \tab{gui}{GUI (διεργασία διεπαφής)}
+
+  \node[pkg=30mm] (worker) at (5.6,0.4) {rhythm\_detection};
+  \tab{worker}{Ανάλυση (worker)}
+
+  \node[pkg=34mm] (tools) at (10.9,0.4) {evaluate\\genre\_experiment\\run.py \textrm{(ρίζα)}};
+  \tab{tools}{Αξιολόγηση και εργαλεία}
+
+  \node[pkg=36mm] (stages) at (5.6,-2.75) {%
+    filterbank\_module\\envelope\_module\\diff\_rect\_module\\comb\_filter\_module\\
+    beat\_tracking\_module\\meter\_module\\matlab\_reference\_module};
+  \tab{stages}{Στάδια επεξεργασίας}
+
+  \node[pkg=30mm] (genre) at (10.9,-1.9) {genre\_module};
+  \tab{genre}{Είδος (Κεφ. 8)}
+  \node[draw, fill=white, font=\ttfamily\scriptsize, align=center, below=7mm of genre]
+       (model) {\textsf{\tiny«artifact»}\\panns\_mobilenetv1.onnx};
+
+  \node[pkg=34mm] (output) at (0,-3.9) {plot\_data\\plot\_handler};
+  \tab{output}{Έξοδος}
+
+  \node[pkg=30mm] (paths) at (10.9,-5.5) {app\_paths};
+  \tab{paths}{Κοινά}
+
+  % --- dependencies ----------------------------------------------------------
+  \draw[dep] (gui.east |- worker) -- node[lbl, above] {«εκκίνηση διεργασίας»} (worker.west);
+  \draw[dep] (gui.south) -- node[lbl, right] {«import»\\\texttt{read\_plot\_data}} (output-tab.north -| gui.south);
+  \draw[dep] (worker.south) -- (worker.south |- stages-tab.north);
+  \draw[dep] (worker.south west) to[out=-120, in=30] (output.north east);
+  \draw[dep] (output.east) -- node[lbl, below, pos=0.5] {\texttt{plot\_handler}→\\\texttt{comb\_filter\_module}} (output.east -| stages.west);
+  % one trunk from the worker through the gap: to genre_module and to app_paths
+  \draw[dep] ([yshift=-1.2mm]worker.east) -| (8.4,-1.5) |- (genre.west);
+  \draw[dep] ([yshift=-1.2mm]worker.east) -| (8.4,-5.5) -- (paths.west);
+  \draw[dep] (tools.west |- 0,0.52) -- ([yshift=1.2mm]worker.east);
+  \draw[dep] (tools.south west) -- (stages.north east);
+  \draw[dep] (tools.south) -- (tools.south |- genre-tab.north);
+  \draw[dep] (genre) -- node[lbl, right] {«use»} (model);
+  % app_paths is used by the GUI, the worker and genre_module, not by the stages
+  \draw[dep] (genre.east) -- ++(4mm,0) |- (paths.east);
+  \draw[dep] (gui.west) -- ++(-3mm,0) |- ([yshift=-4mm]paths.south) -- (paths.south);
+\end{tikzpicture}

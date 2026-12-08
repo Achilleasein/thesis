@@ -1,0 +1,61 @@
+% UML activity diagram with swimlanes: the path of a change, from a branch to
+% a release. .github/workflows/{ci,build-executables,thesis-pdf}.yml.
+% Mermaid counterpart in thesis.md.
+\begin{tikzpicture}[uml,
+    act/.style={action, font=\sffamily\scriptsize, text width=#1},
+    act/.default=21mm,
+    obj/.style={object, font=\sffamily\scriptsize},
+    flowfinal/.style={circle, draw, fill=white, minimum size=3.2mm, inner sep=0},
+    guardl/.style={stereo, fill=white, inner sep=1pt}]
+  % --- swimlanes -------------------------------------------------------------
+  % the X of a flow-final node
+  \newcommand{\flowx}[1]{\draw (#1.north west) -- (#1.south east) (#1.south west) -- (#1.north east);}
+  \def\top{0.9} \def\bot{-10.4}
+  \draw (0,\top) rectangle (15,\bot);
+  \draw (0,0.35) -- (15,0.35);
+  \draw (3.4,\top) -- (3.4,\bot) (10.6,\top) -- (10.6,\bot);
+  \node[font=\sffamily\scriptsize\bfseries] at (1.7,0.62) {Συγγραφέας};
+  \node[font=\sffamily\scriptsize\bfseries] at (7.0,0.62) {GitHub Actions};
+  \node[font=\sffamily\scriptsize\bfseries] at (12.8,0.62) {GitHub Releases};
+
+  % --- pull request ------------------------------------------------------------
+  \node[initial] (s) at (1.7,-0.1) {};
+  \node[act] (edit) at (1.7,-0.9) {αλλαγή σε branch};
+  \node[act] (pr) at (1.7,-1.9) {pull request};
+  \node[bar, minimum width=60mm] (f1) at (7.0,-2.7) {};
+  \node[act] (t1) at (4.75,-3.55) {10 × τεστ\\{\tiny 3 OS × Python 3.10–3.13}};
+  \node[act] (t2) at (7.0,-3.55) {pylint};
+  \node[act] (t3) at (9.25,-3.55) {έλεγχος PDF\\{\tiny αν άλλαξε το writing/}};
+  \node[bar, minimum width=60mm] (j1) at (7.0,-4.45) {};
+  \node[decision] (d1) at (7.0,-5.0) {};
+
+  \draw[flow] (s) -- (edit);
+  \draw[flow] (edit) -- (pr);
+  \draw[flow] (pr) |- (f1.west);
+  \foreach \t in {t1,t2,t3}{\draw[flow] (f1.south -| \t) -- (\t); \draw[flow] (\t) -- (j1.north -| \t);}
+  \draw[flow] (j1) -- (d1);
+  \draw[flow] (d1.west) -- node[guardl, above, pos=0.35] {[αποτυχία]} (3.1,-5.0) |- (edit.east);
+
+  % --- merge and build -----------------------------------------------------------
+  \node[act] (merge) at (1.7,-5.9) {έλεγχος και\\συγχώνευση στο \texttt{main}};
+  \draw[flow] (d1.south) |- node[guardl, right, pos=0.3] {[επιτυχία]} (merge.east);
+  \node[bar, minimum width=60mm] (f2) at (7.0,-6.85) {};
+  \draw[flow] (merge.south) |- (f2.west);
+  \node[act] (c2) at (4.75,-7.7) {CI ξανά};
+  \node[act] (exe) at (7.0,-7.7) {3 εκτελέσιμα\\{\tiny build, smoke test, zip}};
+  \node[act] (pdf) at (9.25,-7.7) {PDF εργασίας\\{\tiny md2tex · tectonic}};
+  \foreach \t in {c2,exe,pdf}{\draw[flow] (f2.south -| \t) -- (\t);}
+  \node[flowfinal] (ff1) at (4.75,-8.75) {};
+  \draw[flow] (c2) -- (ff1); \flowx{ff1}
+
+  \node[obj] (latest) at (12.8,-7.7) {\underline{thesis-latest}\\thesis.pdf};
+  \draw[flow] (pdf) -- (latest);
+  \node[decision] (d2) at (7.0,-8.75) {};
+  \draw[flow] (exe) -- (d2);
+  \node[obj] (release) at (12.8,-8.75) {\underline{GitHub Release vX.Y.Z}\\3 zip + thesis.pdf};
+  \draw[flow] (d2) -- node[guardl, above, pos=0.3] {[tag \texttt{vX.Y.Z}]} (release);
+  \node[flowfinal] (ff2) at (7.0,-9.75) {};
+  \draw[flow] (d2) -- node[guardl, right] {[αλλιώς: artifacts]} (ff2); \flowx{ff2}
+  \node[final] (end) at (12.8,-9.75) {};
+  \draw[flow] (release) -- (end);
+\end{tikzpicture}

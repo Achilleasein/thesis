@@ -44,8 +44,9 @@ testpaths = ["tests"]
 py-version = "3.10"
 
 # The analysis modules are a flat package imported by sibling name, so give
-# pylint the same import root the application and tests use.
-init-hook = 'import sys; sys.path.insert(0, "code/python_implementation")'
+# pylint the same import roots the application and tests use (md2tex is
+# imported by tests/test_md2tex.py the same way).
+init-hook = 'import sys; sys.path[:0] = ["code/python_implementation", "writing/latex/tools"]'
 
 [tool.pylint.format]
 max-line-length = 120
